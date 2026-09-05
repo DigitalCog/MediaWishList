@@ -10,6 +10,11 @@ wishlist and prompt to add the missing ones.
 TODO 14: extend "Complete Collection" (TODO 13) to check actual Plex/Jellyfin
 library ownership of the complete collection once TODO 3 exists, not just
 wishlist membership.
+TODO 19: add logging (e.g. Python's logging module, configured to write to
+stdout so Docker/Unraid captures it in the container logs) to help diagnose
+connection issues at runtime — especially outbound TMDB API failures/
+timeouts in app/tmdb.py, which currently raise an HTTPException with no
+server-side log record of the underlying network error.
 """
 from contextlib import asynccontextmanager
 
