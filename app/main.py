@@ -46,6 +46,7 @@ from app import services, tmdb
 from app.database import get_session, init_db
 from app.logging_config import configure_logging
 from app.models import Movie
+from app.scheduler import shutdown_scheduler, start_scheduler
 from app.schemas import MovieCreate
 from app.web import router as web_router
 
@@ -55,7 +56,9 @@ async def lifespan(app: FastAPI):
     configure_logging()
     # Runs once on startup: creates tables if they don't exist yet.
     init_db()
+    start_scheduler()
     yield
+    shutdown_scheduler()
 
 
 app = FastAPI(title="Movie Wishlist", lifespan=lifespan)

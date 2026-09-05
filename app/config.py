@@ -11,3 +11,4 @@ load_dotenv()
 
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+SCHEDULER_INTERVAL_MINUTES = int(os.getenv("SCHEDULER_INTERVAL_MINUTES", "60"))

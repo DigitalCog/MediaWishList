@@ -5,3 +5,4 @@ httpx
 python-dotenv
 jinja2
 python-multipart
+apscheduler
