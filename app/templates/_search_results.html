@@ -1,6 +1,6 @@
-{% from "_search_result_item.html" import render %}
-{% for result in results %}
+{%- from "_search_result_item.html" import render -%}
+{%- for result in results -%}
 {{ render(result.id, result.title, result.release_date[:4] if result.release_date else None, result.poster_path, wishlist_map.get(result.id)) }}
-{% else %}
-{% if query %}<li class="empty">No results for "{{ query }}"</li>{% endif %}
-{% endfor %}
+{%- else -%}
+{%- if query -%}<li class="empty">No results for "{{ query }}"</li>{%- endif -%}
+{%- endfor -%}

@@ -38,16 +38,14 @@
 
         body {
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            max-width: 960px;
-            margin: 0 auto;
-            padding: 2rem 1.25rem 4rem;
+            margin: 0;
             background: var(--bg);
             color: var(--text);
         }
 
         h1 {
             margin: 0 0 1.5rem;
-            font-size: 1.75rem;
+            font-size: 1.5rem;
             font-weight: 700;
             letter-spacing: -0.02em;
         }
@@ -63,7 +61,67 @@
             color: var(--muted);
         }
 
-        .search-box input {
+        .muted { color: var(--muted); }
+
+        .app {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 220px;
+            flex-shrink: 0;
+            padding: 1.5rem 1rem;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+        }
+
+        .sidebar .brand {
+            font-weight: 700;
+            font-size: 1.05rem;
+            letter-spacing: -0.01em;
+            margin-bottom: 1.5rem;
+            padding: 0 0.75rem;
+        }
+
+        .nav-link {
+            display: block;
+            padding: 0.55rem 0.75rem;
+            margin-bottom: 0.15rem;
+            border-radius: 8px;
+            color: var(--text);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .nav-link:hover { background: var(--bg); }
+
+        .nav-link.active {
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        .main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .topbar {
+            padding: 1rem 2rem;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+        }
+
+        main {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .search-box input,
+        .quickadd input {
             width: 100%;
             padding: 0.75rem 1rem;
             font-size: 1rem;
@@ -75,10 +133,41 @@
             transition: border-color 0.15s, box-shadow 0.15s;
         }
 
-        .search-box input:focus {
+        .search-box input:focus,
+        .quickadd input:focus {
             outline: none;
             border-color: var(--accent);
             box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        .quickadd {
+            position: relative;
+            max-width: 420px;
+        }
+
+        .quickadd input { background: var(--bg); padding: 0.6rem 0.9rem; font-size: 0.95rem; }
+
+        ul.quickadd-dropdown {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            z-index: 30;
+            max-height: 420px;
+            overflow-y: auto;
+            margin: 0;
+            padding: 0.75rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
+            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+            gap: 0.6rem;
+        }
+
+        .quickadd:focus-within .quickadd-dropdown:not(:empty) {
+            display: grid;
         }
 
         .poster-grid {
@@ -178,7 +267,26 @@
     </style>
 </head>
 <body>
-    <h1>Movie Wishlist</h1>
-    {% block content %}{% endblock %}
+    <div class="app">
+        <nav class="sidebar">
+            <div class="brand">🎬 Movie Wishlist</div>
+            <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/">Wishlist</a>
+            <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search">Search</a>
+            <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings">Settings</a>
+        </nav>
+        <div class="main">
+            <header class="topbar">
+                <div class="quickadd">
+                    <input type="search" name="query" placeholder="Quick add a movie…"
+                           hx-get="/ui/search" hx-trigger="input changed delay:400ms, search"
+                           hx-target="#quickadd-results" hx-swap="innerHTML">
+                    <ul id="quickadd-results" class="poster-grid quickadd-dropdown"></ul>
+                </div>
+            </header>
+            <main>
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
 </body>
 </html>

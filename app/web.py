@@ -30,9 +30,21 @@ def _render_search_item(*, result_id: int, title: str, year: int | None, poster_
 
 
 @router.get("/")
-def index(request: Request, session: Session = Depends(get_session)):
+def wishlist_page(request: Request, session: Session = Depends(get_session)):
     movies = services.list_movies(session)
-    return templates.TemplateResponse(request=request, name="index.html", context={"movies": movies})
+    return templates.TemplateResponse(
+        request=request, name="wishlist.html", context={"movies": movies, "active": "wishlist"}
+    )
+
+
+@router.get("/search")
+def search_page(request: Request):
+    return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
+
+
+@router.get("/settings")
+def settings_page(request: Request):
+    return templates.TemplateResponse(request=request, name="settings.html", context={"active": "settings"})
 
 
 @router.get("/ui/search")
