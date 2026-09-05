@@ -19,9 +19,10 @@ search-result items. Movie.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
-TODO 25: Settings page — add scheduler settings (e.g. how often to run the
-SQLite backup (TODO 24) and/or check the Plex/Jellyfin library (TODO 3) for
-matches) once those background jobs exist.
+TODO 25: Settings page — add UI for the scheduler's check interval and for
+enabling/disabling the SQLite backup (TODO 24) and Plex/Jellyfin checks
+(TODO 34/35) once those jobs exist. The scheduler itself already runs
+(app/scheduler.py), configured via SCHEDULER_INTERVAL_MINUTES for now.
 TODO 27: cache poster images locally (e.g. under /config, alongside the
 SQLite DB — see TODO 29 for where) the first time a movie is added or
 resynced, instead of always hotlinking TMDB's CDN. Establishes a

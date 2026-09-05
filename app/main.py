@@ -1,22 +1,31 @@
 """
 Movie Wishlist - main FastAPI application entry point.
 
-TODO 3: Plex/Jellyfin integration. Core goal: a working shopping list for
-buying blu-rays, distinguishing three states per entry — wishlisted (not
-owned), owned but not yet added to the library, and confirmed in the
-library (checked against a configured Plex/Jellyfin library). TODO 21
-(notify on library match) is a nice-to-have, not the core requirement.
+TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
+list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
+confirmed-in-library per entry). Broken into sub-TODOs 32-36 below.
+TODO 32: add `owned` (manual) and `in_library` (automatic) fields to Movie,
+plus a UI/API toggle for `owned`. Dev DB only right now, so no migration
+handling needed — destructive schema changes are fine.
+TODO 33: common LibraryClient interface (e.g. has_movie(tmdb_id, title,
+year) -> bool) shared by Plex/Jellyfin implementations. Match on TMDB ID
+first (Plex Guid entries "tmdb://<id>", Jellyfin ProviderIds.Tmdb), falling
+back to title/year. Depends on TODO 32.
+TODO 34: Plex client implementing TODO 33's interface, wired into the
+scheduler (app/scheduler.py). Verify exact Plex API endpoints/response
+shapes against current docs during implementation. Testable against a real
+local Plex server today.
+TODO 35: Jellyfin client, same interface as TODO 34. Lower priority — no
+Jellyfin server available yet to verify against; likely mock-only tests
+until one exists.
+TODO 36: surface `owned`/`in_library` (TODO 32) as badges on wishlist cards
+in app/web.py's templates.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
 TODO 14: extend "Complete Collection" (TODO 13) to check actual Plex/Jellyfin
 library ownership of the complete collection once TODO 3 exists, not just
 wishlist membership.
-TODO 19: add logging (e.g. Python's logging module, configured to write to
-stdout so Docker/Unraid captures it in the container logs) to help diagnose
-connection issues at runtime — especially outbound TMDB API failures/
-timeouts in app/tmdb.py, which currently raise an HTTPException with no
-server-side log record of the underlying network error.
 TODO 21 (optional/nice-to-have, not core): notify (e.g. webhook to
 ntfy/Discord) when a wishlisted movie is detected in the Plex/Jellyfin
 library once TODO 3 exists, instead of requiring a manual check.
