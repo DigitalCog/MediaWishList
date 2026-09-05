@@ -1,6 +1,9 @@
 """
 Server-rendered HTML UI, backed by the same business logic as the JSON API
 (app/services.py). Uses HTMX for partial-page updates without a JS build step.
+
+TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
+results already on the wishlist; more filters likely to follow).
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse

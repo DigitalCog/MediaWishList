@@ -4,6 +4,12 @@ Movie Wishlist - main FastAPI application entry point.
 TODO 2: PATCH /movies/{movie_id} to edit an existing wishlist entry's title/year.
 TODO 3: Plex/Jellyfin integration — check a configured library for wishlisted
 titles and mark matching entries as watched/acquired.
+TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
+data to show whether every entry in a franchise/collection is on the
+wishlist and prompt to add the missing ones.
+TODO 14: extend "Complete Collection" (TODO 13) to check actual Plex/Jellyfin
+library ownership of the complete collection once TODO 3 exists, not just
+wishlist membership.
 """
 from contextlib import asynccontextmanager
 
