@@ -2,6 +2,21 @@
 Tests for the HTML UI (app/web.py). Checks that search results show
 Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
+
+TODO 6: add test coverage for GET /settings (currently untested).
+TODO 7: add test coverage confirming GET / and GET /search render expected
+content with a 200, not just indirectly via the name="query" regression
+tests.
+TODO 8: add test coverage for sidebar active-link highlighting (the correct
+nav-link has class="active" on each of /, /search, /settings).
+TODO 9: add test coverage for the empty-wishlist message and the
+"No results for ..." search message.
+TODO 10: add test coverage for poster-image vs. poster-placeholder rendering
+based on whether poster_path is present.
+TODO 11: add a test confirming that adding/removing a movie while on the
+Wishlist page's own list (not via search) re-renders the wishlist correctly,
+and that the out-of-band search-result-item fragment never leaks into the
+visible wishlist markup.
 """
 import re
 
