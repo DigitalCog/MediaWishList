@@ -43,8 +43,8 @@ from fastapi import Depends, FastAPI
 from sqlmodel import Session
 
 from app import services, tmdb
-from app.database import get_session, init_db
-from app.logging_config import configure_logging
+from app.database import engine, get_session, init_db
+from app.logging_config import configure_logging, set_log_level
 from app.models import Movie
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.schemas import MovieCreate
@@ -53,10 +53,13 @@ from app.web import router as web_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    configure_logging()
+    configure_logging()  # env-var/default only, so logging works before the DB is ready
     # Runs once on startup: creates tables if they don't exist yet.
     init_db()
-    start_scheduler()
+    with Session(engine) as session:
+        settings = services.get_settings(session)
+    set_log_level(settings.log_level)
+    start_scheduler(settings.scheduler_interval_minutes)
     yield
     shutdown_scheduler()
 

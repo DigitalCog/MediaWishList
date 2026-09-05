@@ -10,5 +10,14 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
-SCHEDULER_INTERVAL_MINUTES = int(os.getenv("SCHEDULER_INTERVAL_MINUTES", "60"))
+
+DEFAULT_LOG_LEVEL = "INFO"
+DEFAULT_SCHEDULER_INTERVAL_MINUTES = 60
+
+# None means "not explicitly set" - distinct from a default value, so
+# app.services.get_settings can tell an env-configured value (which should
+# always win and lock the field in the Settings UI) apart from a value
+# that's free to be edited there.
+LOG_LEVEL = os.getenv("LOG_LEVEL")
+_raw_interval = os.getenv("SCHEDULER_INTERVAL_MINUTES")
+SCHEDULER_INTERVAL_MINUTES = int(_raw_interval) if _raw_interval else None

@@ -11,8 +11,6 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
-from app.config import SCHEDULER_INTERVAL_MINUTES
-
 logger = logging.getLogger(__name__)
 
 scheduler = BackgroundScheduler()
@@ -22,14 +20,18 @@ def _heartbeat() -> None:
     logger.info("scheduler heartbeat")
 
 
-def start_scheduler() -> None:
+def start_scheduler(interval_minutes: int) -> None:
     scheduler.add_job(
         _heartbeat,
-        trigger=IntervalTrigger(minutes=SCHEDULER_INTERVAL_MINUTES),
+        trigger=IntervalTrigger(minutes=interval_minutes),
         id="heartbeat",
         replace_existing=True,
     )
     scheduler.start()
+
+
+def reschedule_heartbeat(interval_minutes: int) -> None:
+    scheduler.reschedule_job("heartbeat", trigger=IntervalTrigger(minutes=interval_minutes))
 
 
 def shutdown_scheduler() -> None:

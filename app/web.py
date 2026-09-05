@@ -5,9 +5,9 @@ Server-rendered HTML UI, backed by the same business logic as the JSON API
 TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
 results already on the wishlist; more filters likely to follow).
 TODO 15: Settings page — add a Theme option (Light/Dark, possibly more)
-that overrides the current prefers-color-scheme-only behavior; needs a way
-to persist the choice (e.g. localStorage or a cookie) since there's no
-user accounts/backend settings storage yet.
+that overrides the current prefers-color-scheme-only behavior. Backend
+settings storage now exists (app.models.Settings, app.services.get_settings/
+update_settings) - add a theme field there rather than localStorage/cookies.
 TODO 16: Settings page — add a grid density option ("Compact"/"Comfy",
 etc.) controlling the padding/sizing of the poster grid used by both the
 Search page and the wishlist.
@@ -19,30 +19,25 @@ search-result items. Movie.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
-TODO 25: Settings page — add UI for the scheduler's check interval and for
-enabling/disabling the SQLite backup (TODO 24) and Plex/Jellyfin checks
-(TODO 34/35) once those jobs exist. The scheduler itself already runs
-(app/scheduler.py), configured via SCHEDULER_INTERVAL_MINUTES for now.
+TODO 25: Settings page — add a way to enable/disable individual scheduled
+jobs (the SQLite backup, TODO 24, and Plex/Jellyfin checks, TODO 34/35)
+once those jobs exist, alongside the check-interval control that already
+exists there.
 TODO 27: cache poster images locally (e.g. under /config, alongside the
 SQLite DB — see TODO 29 for where) the first time a movie is added or
 resynced, instead of always hotlinking TMDB's CDN. Establishes a
 local-first pattern for the wishlist generally: any wishlist data or
 asset should be read from local storage first, only hitting TMDB when
 it's genuinely missing there, and TMDB should never be a hard dependency
-for loading the wishlist itself. Needs tests confirming (a) GET / and
-GET /movies still return 200 with the wishlist and its cached posters
+for loading the wishlist itself. Needs tests confirming (a) GET /wishlist
+and GET /movies still return 200 with the wishlist and its cached posters
 intact when TMDB is completely unreachable (a connection error, not
 just a 4xx/5xx TMDB response), and (b) that local storage is actually
 checked before TMDB is ever called, so a future change can't silently
 regress back to always hitting TMDB.
-TODO 28: standardize routes — give the wishlist its own path (e.g.
-/wishlist) alongside /search and /settings instead of living at /, with
-/ redirecting to it. Once user accounts/auth exist (TODO 30), / can then
-serve as a login/landing redirect rather than always assuming "my
-wishlist".
 """
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
@@ -83,6 +78,11 @@ def _render_wishlist_oob(session: Session) -> str:
 
 
 @router.get("/")
+def index():
+    return RedirectResponse(url="/wishlist")
+
+
+@router.get("/wishlist")
 def wishlist_page(request: Request, session: Session = Depends(get_session)):
     movies = services.list_movies(session)
     return templates.TemplateResponse(
@@ -95,9 +95,39 @@ def search_page(request: Request):
     return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
 
 
+def _settings_context(session: Session) -> dict:
+    return {
+        "settings": services.get_settings(session),
+        "log_level_locked": services.LOG_LEVEL is not None,
+        "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
+    }
+
+
 @router.get("/settings")
-def settings_page(request: Request):
-    return templates.TemplateResponse(request=request, name="settings.html", context={"active": "settings"})
+def settings_page(request: Request, session: Session = Depends(get_session)):
+    return templates.TemplateResponse(
+        request=request,
+        name="settings.html",
+        context={"active": "settings", **_settings_context(session)},
+    )
+
+
+@router.post("/ui/settings")
+def ui_update_settings(
+    log_level: str | None = Form(None),
+    scheduler_interval_minutes: int | None = Form(None),
+    session: Session = Depends(get_session),
+):
+    current = services.get_settings(session)
+    services.update_settings(
+        session,
+        log_level=log_level if log_level is not None else current.log_level,
+        scheduler_interval_minutes=(
+            scheduler_interval_minutes if scheduler_interval_minutes is not None else current.scheduler_interval_minutes
+        ),
+    )
+    html = templates.get_template("_settings_form.html").render(**_settings_context(session))
+    return HTMLResponse(html)
 
 
 @router.get("/ui/search")
