@@ -21,19 +21,23 @@ def get_movie(movie_id: int, session: Session) -> Movie:
     return movie
 
 
+def _movie_fields_from_tmdb(details: dict) -> dict:
+    """Maps a raw TMDB movie details response onto Movie's fields."""
+    release_date = details.get("release_date") or ""
+    return {
+        "title": details["title"],
+        "year": int(release_date[:4]) if release_date else None,
+        "poster_path": details.get("poster_path"),
+        "overview": details.get("overview"),
+    }
+
+
 def create_movie(movie: MovieCreate, session: Session) -> Movie:
     if session.exec(select(Movie).where(Movie.tmdb_id == movie.tmdb_id)).first():
         raise HTTPException(status_code=409, detail="This movie is already on your wishlist")
 
     details = tmdb.get_movie(movie.tmdb_id)
-    release_date = details.get("release_date") or ""
-    db_movie = Movie(
-        title=details["title"],
-        year=int(release_date[:4]) if release_date else None,
-        tmdb_id=details["id"],
-        poster_path=details.get("poster_path"),
-        overview=details.get("overview"),
-    )
+    db_movie = Movie(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
 
     session.add(db_movie)
     session.commit()
@@ -49,11 +53,8 @@ def resync_movie(movie_id: int, session: Session) -> Movie:
         raise HTTPException(status_code=400, detail="This entry has no tmdb_id to re-sync from")
 
     details = tmdb.get_movie(movie.tmdb_id)
-    release_date = details.get("release_date") or ""
-    movie.title = details["title"]
-    movie.year = int(release_date[:4]) if release_date else None
-    movie.poster_path = details.get("poster_path")
-    movie.overview = details.get("overview")
+    for field, value in _movie_fields_from_tmdb(details).items():
+        setattr(movie, field, value)
 
     session.add(movie)
     session.commit()

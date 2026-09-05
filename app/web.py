@@ -105,6 +105,7 @@ def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_sessio
 @router.delete("/ui/movies/{movie_id}")
 def ui_delete_movie(movie_id: int, session: Session = Depends(get_session)):
     movie = services.get_movie(movie_id, session)
+    # Captured before delete: the ORM object is expired once the row is gone.
     tmdb_id, title, year, poster_path = movie.tmdb_id, movie.title, movie.year, movie.poster_path
 
     services.delete_movie(movie_id, session)
