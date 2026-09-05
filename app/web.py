@@ -3,6 +3,7 @@ Server-rendered HTML UI, backed by the same business logic as the JSON API
 (app/services.py). Uses HTMX for partial-page updates without a JS build step.
 """
 from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
@@ -14,6 +15,20 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
+def _wishlist_tmdb_map(session: Session) -> dict[int, int]:
+    """tmdb_id -> internal movie id, for wishlist entries that came from TMDB."""
+    return {m.tmdb_id: m.id for m in services.list_movies(session) if m.tmdb_id is not None}
+
+
+def _render_search_item(*, result_id: int, title: str, year: int | None, poster_path: str | None, wishlist_id: int | None) -> str:
+    """Renders a single search-result card as an out-of-band swap, so a
+    visible search result can flip between Add/Remove without re-searching."""
+    template = templates.get_template("_search_result_item.html")
+    return template.module.render(
+        result_id=result_id, title=title, year=year, poster_path=poster_path, wishlist_id=wishlist_id, oob=True
+    )
+
+
 @router.get("/")
 def index(request: Request, session: Session = Depends(get_session)):
     movies = services.list_movies(session)
@@ -21,22 +36,40 @@ def index(request: Request, session: Session = Depends(get_session)):
 
 
 @router.get("/ui/search")
-def ui_search(request: Request, query: str = ""):
+def ui_search(request: Request, query: str = "", session: Session = Depends(get_session)):
     results = tmdb.search_movies(query) if query else []
+    wishlist_map = _wishlist_tmdb_map(session)
     return templates.TemplateResponse(
-        request=request, name="_search_results.html", context={"results": results, "query": query}
+        request=request,
+        name="_search_results.html",
+        context={"results": results, "query": query, "wishlist_map": wishlist_map},
     )
 
 
 @router.post("/ui/movies")
-def ui_add_movie(request: Request, tmdb_id: int = Form(...), session: Session = Depends(get_session)):
-    services.create_movie(MovieCreate(tmdb_id=tmdb_id), session)
+def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
+    movie = services.create_movie(MovieCreate(tmdb_id=tmdb_id), session)
     movies = services.list_movies(session)
-    return templates.TemplateResponse(request=request, name="_movie_list.html", context={"movies": movies})
+    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
+    item_html = _render_search_item(
+        result_id=tmdb_id, title=movie.title, year=movie.year, poster_path=movie.poster_path, wishlist_id=movie.id
+    )
+    return HTMLResponse(movie_list_html + item_html)
 
 
 @router.delete("/ui/movies/{movie_id}")
-def ui_delete_movie(request: Request, movie_id: int, session: Session = Depends(get_session)):
+def ui_delete_movie(movie_id: int, session: Session = Depends(get_session)):
+    movie = services.get_movie(movie_id, session)
+    tmdb_id, title, year, poster_path = movie.tmdb_id, movie.title, movie.year, movie.poster_path
+
     services.delete_movie(movie_id, session)
     movies = services.list_movies(session)
-    return templates.TemplateResponse(request=request, name="_movie_list.html", context={"movies": movies})
+    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
+
+    if tmdb_id is None:
+        return HTMLResponse(movie_list_html)
+
+    item_html = _render_search_item(
+        result_id=tmdb_id, title=title, year=year, poster_path=poster_path, wishlist_id=None
+    )
+    return HTMLResponse(movie_list_html + item_html)
