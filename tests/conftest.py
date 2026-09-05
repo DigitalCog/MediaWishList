@@ -4,10 +4,13 @@ Shared pytest fixtures.
 Tests run against an in-memory SQLite DB, injected via a dependency
 override, so they never touch the real ./data (or /config) database file.
 
-TODO 5: every test run emits two deprecation warnings from FastAPI/Starlette's
-TestClient itself (not our code): its httpx-based transport ("deprecated,
-install httpx2") and the anyio.abc.BlockingPortal alias. Revisit once
-resolved upstream or an alternative test client is available.
+TODO 5: every test run still emits one deprecation warning from Starlette's
+TestClient itself (not our code): its testclient.py references the
+anyio.abc.BlockingPortal alias directly at module level. Confirmed still
+present as of Starlette 1.6.0 (the latest release); revisit once fixed
+upstream or an alternative test client is available. (The other warning
+this used to cover, TestClient preferring httpx2 over httpx, is resolved —
+httpx2 is now a dev dependency.)
 """
 import pytest
 from fastapi.testclient import TestClient
