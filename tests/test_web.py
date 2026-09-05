@@ -14,9 +14,8 @@ TODO 9: add test coverage for the empty-wishlist message and the
 TODO 10: add test coverage for poster-image vs. poster-placeholder rendering
 based on whether poster_path is present.
 TODO 11: add a test confirming that adding/removing a movie while on the
-Wishlist page's own list (not via search) re-renders the wishlist correctly,
-and that the out-of-band search-result-item fragment never leaks into the
-visible wishlist markup.
+Search page re-renders the wishlist correctly, and that the out-of-band
+search-result-item fragment never leaks into the visible wishlist markup.
 """
 import re
 
@@ -67,6 +66,20 @@ def test_search_shows_add_button_when_not_on_wishlist(client: TestClient, monkey
     assert "hx-delete" not in response.text
 
 
+def test_search_result_buttons_never_target_wishlist_directly(client: TestClient, monkeypatch):
+    """Regression test: the Add/Remove buttons used to hx-target="#wishlist",
+    an element that only exists on the Wishlist page (/). On any other page
+    (e.g. /search, where these buttons actually live) htmx can't find that
+    target and throws htmx:targetError without ever sending the request —
+    silently breaking Add/Remove everywhere except the Wishlist page itself."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    response = client.get("/ui/search", params={"query": "Dune"})
+    assert 'hx-target="#wishlist"' not in response.text
+    assert 'hx-target="this"' in response.text
+
+
 def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
@@ -76,6 +89,10 @@ def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
     # The add response includes an out-of-band update flipping the search card too.
     assert 'id="search-result-693134"' in add_response.text
     assert "hx-delete" in add_response.text
+    # ...and a second out-of-band update to the wishlist grid itself, applied
+    # only if #wishlist exists on the current page.
+    assert '<div id="wishlist" hx-swap-oob="innerHTML">' in add_response.text
+    assert "Dune: Part Two" in add_response.text
 
     search_response = client.get("/ui/search", params={"query": "Dune"})
     assert 'hx-delete="/ui/movies/1"' in search_response.text
@@ -92,7 +109,22 @@ def test_delete_then_search_shows_add_button_again(client: TestClient, monkeypat
     assert delete_response.status_code == 200
     assert 'id="search-result-693134"' in delete_response.text
     assert 'hx-post="/ui/movies"' in delete_response.text
+    assert '<div id="wishlist" hx-swap-oob="innerHTML">' in delete_response.text
 
     search_response = client.get("/ui/search", params={"query": "Dune"})
     assert 'hx-post="/ui/movies"' in search_response.text
     assert "hx-delete" not in search_response.text
+
+
+def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: TestClient, monkeypatch):
+    """The Wishlist page's own Remove button previously relied on hx-target="#wishlist"
+    to re-render the list. It's switched to the same this/none + out-of-band
+    pattern as the search-result buttons, for consistency and so the fix
+    above doesn't leave two different targeting strategies in the codebase."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    response = client.get("/")
+    assert 'hx-target="#wishlist"' not in response.text
+    assert 'hx-target="this"' in response.text
