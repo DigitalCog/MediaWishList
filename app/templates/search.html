@@ -1,14 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
+<h1>Search</h1>
 <div class="search-box">
     <input type="search" name="query" placeholder="Search TMDB to add a movie…"
            hx-get="/ui/search" hx-trigger="input changed delay:400ms, search"
            hx-target="#search-results" hx-swap="innerHTML">
 </div>
-<ul id="search-results" class="movie-list"></ul>
-
-<h2>Your Wishlist</h2>
-<ul id="wishlist" class="movie-list">
-    {% include "_movie_list.html" %}
-</ul>
+<ul id="search-results" class="poster-grid"></ul>
 {% endblock %}

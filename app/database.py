@@ -3,6 +3,9 @@ Database engine and session handling.
 
 Uses SQLite via SQLModel. The database file lives under /config so it can be
 mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
+
+TODO 24: add a scheduled backup (e.g. a timestamped copy of the SQLite
+file) — cheap insurance for a self-hosted single-file database.
 """
 import os
 from pathlib import Path

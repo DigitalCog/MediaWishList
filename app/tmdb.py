@@ -1,6 +1,10 @@
 """
 Thin client for the TMDB (The Movie Database) API, used to look up canonical
 movie metadata (title, release year, poster, overview) by search or by id.
+
+TODO 20: add a "where to watch" check via TMDB's /movie/{id}/watch/providers
+endpoint, so a wishlisted movie can show whether it's already streaming
+somewhere before deciding to acquire it.
 """
 import httpx
 from fastapi import HTTPException

@@ -1,9 +1,11 @@
 {% macro render(result_id, title, year, poster_path, wishlist_id=None, oob=False) %}
-<li id="search-result-{{ result_id }}" class="movie-card"{% if oob %} hx-swap-oob="true"{% endif %}>
+<li id="search-result-{{ result_id }}" class="poster-card"{% if oob %} hx-swap-oob="true"{% endif %}>
     {% if poster_path %}
-    <img src="https://image.tmdb.org/t/p/w92{{ poster_path }}" alt="">
+    <img class="poster" src="https://image.tmdb.org/t/p/w200{{ poster_path }}" alt="">
+    {% else %}
+    <div class="poster-placeholder">{{ title }}</div>
     {% endif %}
-    <div class="meta">
+    <div class="info">
         <div class="title">{{ title }}</div>
         {% if year %}<div class="year">{{ year }}</div>{% endif %}
     </div>

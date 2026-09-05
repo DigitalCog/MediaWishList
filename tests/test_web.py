@@ -2,7 +2,24 @@
 Tests for the HTML UI (app/web.py). Checks that search results show
 Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
+
+TODO 6: add test coverage for GET /settings (currently untested).
+TODO 7: add test coverage confirming GET / and GET /search render expected
+content with a 200, not just indirectly via the name="query" regression
+tests.
+TODO 8: add test coverage for sidebar active-link highlighting (the correct
+nav-link has class="active" on each of /, /search, /settings).
+TODO 9: add test coverage for the empty-wishlist message and the
+"No results for ..." search message.
+TODO 10: add test coverage for poster-image vs. poster-placeholder rendering
+based on whether poster_path is present.
+TODO 11: add a test confirming that adding/removing a movie while on the
+Wishlist page's own list (not via search) re-renders the wishlist correctly,
+and that the out-of-band search-result-item fragment never leaks into the
+visible wishlist markup.
 """
+import re
+
 from fastapi.testclient import TestClient
 
 from app import tmdb
@@ -31,6 +48,23 @@ def fake_tmdb_get(url, **kwargs):
     if "/search/movie" in url:
         return FakeResponse(200, {"results": [DUNE_PART_TWO]})
     return FakeResponse(200, DUNE_PART_TWO)
+
+
+def test_quickadd_input_has_name_query(client: TestClient):
+    """Regression test: the quick-add input previously had no `name`
+    attribute, so htmx sent no query string at all and typing into it never
+    returned results, no matter what was typed."""
+    response = client.get("/")
+    match = re.search(r'<input[^>]*hx-target="#quickadd-results"[^>]*>', response.text)
+    assert match is not None, "quick-add input not found on the page"
+    assert 'name="query"' in match.group(0)
+
+
+def test_search_page_input_has_name_query(client: TestClient):
+    response = client.get("/search")
+    match = re.search(r'<input[^>]*hx-target="#search-results"[^>]*>', response.text)
+    assert match is not None, "search page input not found"
+    assert 'name="query"' in match.group(0)
 
 
 def test_search_shows_add_button_when_not_on_wishlist(client: TestClient, monkeypatch):

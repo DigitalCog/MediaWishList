@@ -1,6 +1,27 @@
 """
 Server-rendered HTML UI, backed by the same business logic as the JSON API
 (app/services.py). Uses HTMX for partial-page updates without a JS build step.
+
+TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
+results already on the wishlist; more filters likely to follow).
+TODO 15: Settings page — add a Theme option (Light/Dark, possibly more)
+that overrides the current prefers-color-scheme-only behavior; needs a way
+to persist the choice (e.g. localStorage or a cookie) since there's no
+user accounts/backend settings storage yet.
+TODO 16: Settings page — add a grid density option ("Compact"/"Comfy",
+etc.) controlling the padding/sizing of the poster grid used by both the
+Search page and the wishlist.
+TODO 17: replace the sidebar's placeholder emoji + text branding with a
+proper logo.
+TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
+the synopsis/overview when a card is clicked, for both wishlist and
+search-result items. Movie.overview is already fetched/stored from TMDB
+but never displayed anywhere in the UI.
+TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
+via TMDB's similar/recommendations endpoint.
+TODO 25: Settings page — add scheduler settings (e.g. how often to run the
+SQLite backup (TODO 24) and/or check the Plex/Jellyfin library (TODO 3) for
+matches) once those background jobs exist.
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
@@ -30,9 +51,21 @@ def _render_search_item(*, result_id: int, title: str, year: int | None, poster_
 
 
 @router.get("/")
-def index(request: Request, session: Session = Depends(get_session)):
+def wishlist_page(request: Request, session: Session = Depends(get_session)):
     movies = services.list_movies(session)
-    return templates.TemplateResponse(request=request, name="index.html", context={"movies": movies})
+    return templates.TemplateResponse(
+        request=request, name="wishlist.html", context={"movies": movies, "active": "wishlist"}
+    )
+
+
+@router.get("/search")
+def search_page(request: Request):
+    return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
+
+
+@router.get("/settings")
+def settings_page(request: Request):
+    return templates.TemplateResponse(request=request, name="settings.html", context={"active": "settings"})
 
 
 @router.get("/ui/search")
