@@ -1,0 +1,35 @@
+"""
+Database engine and session handling.
+
+Uses SQLite via SQLModel. The database file lives under /config so it can be
+mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
+"""
+import os
+from pathlib import Path
+
+from sqlmodel import Session, SQLModel, create_engine
+
+# Directory the DB file lives in. Defaults to a local ./data folder for
+# running outside Docker; inside the container this is overridden to /config.
+DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DATABASE_URL = f"sqlite:///{DATA_DIR / 'wishlist.db'}"
+
+# check_same_thread=False is required for SQLite when used with FastAPI's
+# threaded request handling.
+engine = create_engine(DATABASE_URL, echo=False, connect_args={"check_same_thread": False})
+
+
+def init_db() -> None:
+    """Create all tables that don't already exist. Import models here so
+    SQLModel's metadata is aware of them before create_all runs."""
+    from app import models  # noqa: F401
+
+    SQLModel.metadata.create_all(engine)
+
+
+def get_session():
+    """FastAPI dependency that yields a DB session per-request."""
+    with Session(engine) as session:
+        yield session
