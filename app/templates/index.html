@@ -5,10 +5,10 @@
            hx-get="/ui/search" hx-trigger="input changed delay:400ms, search"
            hx-target="#search-results" hx-swap="innerHTML">
 </div>
-<ul id="search-results" class="movie-list"></ul>
+<ul id="search-results" class="poster-grid"></ul>
 
 <h2>Your Wishlist</h2>
-<ul id="wishlist" class="movie-list">
+<ul id="wishlist" class="poster-grid">
     {% include "_movie_list.html" %}
 </ul>
 {% endblock %}

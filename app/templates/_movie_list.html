@@ -1,9 +1,11 @@
 {% for movie in movies %}
-<li class="movie-card">
+<li class="poster-card">
     {% if movie.poster_path %}
-    <img src="https://image.tmdb.org/t/p/w92{{ movie.poster_path }}" alt="">
+    <img class="poster" src="https://image.tmdb.org/t/p/w200{{ movie.poster_path }}" alt="">
+    {% else %}
+    <div class="poster-placeholder">{{ movie.title }}</div>
     {% endif %}
-    <div class="meta">
+    <div class="info">
         <div class="title">{{ movie.title }}</div>
         {% if movie.year %}<div class="year">{{ movie.year }}</div>{% endif %}
     </div>
