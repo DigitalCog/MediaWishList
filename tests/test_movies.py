@@ -29,6 +29,15 @@ def test_add_movie_without_year(client: TestClient):
     assert response.json()["year"] is None
 
 
+def test_add_movie_rejects_duplicate_title(client: TestClient):
+    first = client.post("/movies", json={"title": "Dune"})
+    assert first.status_code == 201
+
+    response = client.post("/movies", json={"title": "dune"})
+    assert response.status_code == 409
+    assert len(client.get("/movies").json()) == 1
+
+
 def test_list_movies_returns_newest_first(client: TestClient):
     client.post("/movies", json={"title": "First"})
     client.post("/movies", json={"title": "Second"})
