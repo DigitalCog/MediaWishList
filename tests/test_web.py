@@ -36,9 +36,15 @@ def fake_tmdb_get(url, **kwargs):
 
 
 def test_wishlist_page_renders(client: TestClient):
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert response.status_code == 200
     assert "Your Wishlist" in response.text
+
+
+def test_root_redirects_to_wishlist(client: TestClient):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/wishlist"
 
 
 def test_search_page_renders(client: TestClient):
@@ -98,7 +104,7 @@ def test_settings_page_disables_env_locked_field(client: TestClient, monkeypatch
 
 
 def test_sidebar_active_link_highlighting(client: TestClient):
-    for path, expected_label in [("/", "Wishlist"), ("/search", "Search"), ("/settings", "Settings")]:
+    for path, expected_label in [("/wishlist", "Wishlist"), ("/search", "Search"), ("/settings", "Settings")]:
         response = client.get(path)
         match = re.search(r'<a class="nav-link active"[^>]*>([^<]+)</a>', response.text)
         assert match is not None, f"no active nav-link found on {path}"
@@ -113,7 +119,7 @@ def test_search_page_input_has_name_query(client: TestClient):
 
 
 def test_wishlist_shows_empty_message_when_no_movies(client: TestClient):
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert "Your wishlist is empty" in response.text
 
 
@@ -155,7 +161,7 @@ def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
     client.post("/movies", json={"tmdb_id": 1})
 
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert '<img class="poster" src="https://image.tmdb.org/t/p/w200/p.jpg"' in response.text
     assert '<div class="poster-placeholder">' not in response.text
 
@@ -166,7 +172,7 @@ def test_wishlist_shows_placeholder_when_no_poster_path(client: TestClient, monk
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
     client.post("/movies", json={"tmdb_id": 2})
 
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert '<div class="poster-placeholder">No Poster</div>' in response.text
     assert "<img" not in response.text
 
@@ -217,7 +223,7 @@ def test_add_from_search_then_wishlist_page_renders_cleanly(client: TestClient, 
 
     client.post("/ui/movies", data={"tmdb_id": 693134})
 
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert response.status_code == 200
     assert "Dune: Part Two" in response.text
     assert "search-result-" not in response.text
@@ -233,6 +239,6 @@ def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: T
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
     client.post("/ui/movies", data={"tmdb_id": 693134})
 
-    response = client.get("/")
+    response = client.get("/wishlist")
     assert 'hx-target="#wishlist"' not in response.text
     assert 'hx-target="this"' in response.text
