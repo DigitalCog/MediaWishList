@@ -5,6 +5,7 @@ app.tmdb) are monkeypatched so these never hit the real TMDB API.
 from fastapi.testclient import TestClient
 
 from app import tmdb
+from app.models import Movie
 
 
 class FakeResponse:
@@ -83,3 +84,50 @@ def test_add_movie_tmdb_not_found(client: TestClient, monkeypatch):
 def test_add_movie_requires_tmdb_id(client: TestClient):
     response = client.post("/movies", json={})
     assert response.status_code == 422
+
+
+def test_resync_movie_pulls_latest_tmdb_data(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    original = {
+        "id": 693134,
+        "title": "Dune: Part Two",
+        "release_date": "2024-02-27",
+        "poster_path": "/old-poster.jpg",
+        "overview": "Old overview.",
+    }
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, original))
+    created = client.post("/movies", json={"tmdb_id": 693134}).json()
+
+    corrected = {
+        "id": 693134,
+        "title": "Dune: Part Two (Corrected)",
+        "release_date": "2024-03-01",
+        "poster_path": "/new-poster.jpg",
+        "overview": "Corrected overview.",
+    }
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, corrected))
+
+    response = client.patch(f"/movies/{created['id']}")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "Dune: Part Two (Corrected)"
+    assert data["year"] == 2024
+    assert data["poster_path"] == "/new-poster.jpg"
+    assert data["overview"] == "Corrected overview."
+
+
+def test_resync_movie_not_found(client: TestClient):
+    response = client.patch("/movies/999")
+    assert response.status_code == 404
+
+
+def test_resync_movie_without_tmdb_id_rejected(client: TestClient, session):
+    # Every movie added through the API now requires a tmdb_id, so a
+    # tmdb_id-less entry (e.g. legacy data) is inserted directly here.
+    movie = Movie(title="No TMDB Link")
+    session.add(movie)
+    session.commit()
+    session.refresh(movie)
+
+    response = client.patch(f"/movies/{movie.id}")
+    assert response.status_code == 400

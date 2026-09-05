@@ -1,10 +1,6 @@
 """
 Movie Wishlist - main FastAPI application entry point.
 
-TODO 2: PATCH /movies/{movie_id} to re-sync a TMDB-linked entry's
-    title/year/poster/overview by re-fetching from TMDB via its stored
-    tmdb_id, so a TMDB-side correction can be pulled in without deleting
-    and re-adding the entry.
 TODO 3: Plex/Jellyfin integration. Core goal: a working shopping list for
 buying blu-rays, distinguishing three states per entry — wishlisted (not
 owned), owned but not yet added to the library, and confirmed in the
@@ -75,6 +71,13 @@ def add_movie(movie: MovieCreate, session: Session = Depends(get_session)):
 @app.get("/movies/{movie_id}", response_model=Movie)
 def get_movie(movie_id: int, session: Session = Depends(get_session)):
     return services.get_movie(movie_id, session)
+
+
+@app.patch("/movies/{movie_id}", response_model=Movie)
+def resync_movie(movie_id: int, session: Session = Depends(get_session)):
+    """Re-fetches this entry's title/year/poster/overview from TMDB via its
+    stored tmdb_id. Only applies to TMDB-linked entries."""
+    return services.resync_movie(movie_id, session)
 
 
 @app.delete("/movies/{movie_id}", status_code=204)

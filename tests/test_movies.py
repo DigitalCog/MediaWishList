@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app import tmdb
+from app.models import Movie
 
 
 class FakeResponse:
@@ -36,6 +37,14 @@ def test_list_movies_empty(client: TestClient):
     response = client.get("/movies")
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_movie_added_at_default_is_timezone_aware():
+    """SQLite itself has no timezone-aware datetime type, so this stays a
+    round-trip-free unit test of the model's default_factory rather than
+    an API-level assertion (the value loses tzinfo once stored/reloaded)."""
+    movie = Movie(title="Dune")
+    assert movie.added_at.tzinfo is not None
 
 
 def test_list_movies_returns_newest_first(client: TestClient, monkeypatch):
