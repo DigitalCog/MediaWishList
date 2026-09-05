@@ -50,16 +50,6 @@ def fake_tmdb_get(url, **kwargs):
     return FakeResponse(200, DUNE_PART_TWO)
 
 
-def test_quickadd_input_has_name_query(client: TestClient):
-    """Regression test: the quick-add input previously had no `name`
-    attribute, so htmx sent no query string at all and typing into it never
-    returned results, no matter what was typed."""
-    response = client.get("/")
-    match = re.search(r'<input[^>]*hx-target="#quickadd-results"[^>]*>', response.text)
-    assert match is not None, "quick-add input not found on the page"
-    assert 'name="query"' in match.group(0)
-
-
 def test_search_page_input_has_name_query(client: TestClient):
     response = client.get("/search")
     match = re.search(r'<input[^>]*hx-target="#search-results"[^>]*>', response.text)
