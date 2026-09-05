@@ -3,18 +3,16 @@ Movie Wishlist - main FastAPI application entry point.
 
 TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
-confirmed-in-library per entry). Broken into sub-TODOs 33-36 below.
-TODO 33: common LibraryClient interface (e.g. has_movie(tmdb_id, title,
-year) -> bool) shared by Plex/Jellyfin implementations. Match on TMDB ID
-first (Plex Guid entries "tmdb://<id>", Jellyfin ProviderIds.Tmdb), falling
-back to title/year.
-TODO 34: Plex client implementing TODO 33's interface, wired into the
-scheduler (app/scheduler.py). Verify exact Plex API endpoints/response
-shapes against current docs during implementation. Testable against a real
-local Plex server today.
-TODO 35: Jellyfin client, same interface as TODO 34. Lower priority — no
-Jellyfin server available yet to verify against; likely mock-only tests
-until one exists.
+confirmed-in-library per entry). Broken into sub-TODOs 34-36 below.
+TODO 34: Plex client implementing app.library.LibraryClient (has_movie),
+wired into the scheduler (app/scheduler.py). Match on TMDB ID first (Plex's
+Guid entries, formatted "tmdb://<id>"), falling back to title/year. Verify
+exact Plex API endpoints/response shapes against current docs during
+implementation. Testable against a real local Plex server today.
+TODO 35: Jellyfin client implementing the same app.library.LibraryClient
+interface as TODO 34, matching via each item's ProviderIds.Tmdb. Lower
+priority — no Jellyfin server available yet to verify against; likely
+mock-only tests until one exists.
 TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
 app/web.py's templates.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
