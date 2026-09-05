@@ -8,3 +8,7 @@ class MovieCreate(SQLModel):
     """title/year/poster/overview are always pulled from TMDB by tmdb_id."""
 
     tmdb_id: int
+
+
+class MovieOwnedUpdate(SQLModel):
+    owned: bool

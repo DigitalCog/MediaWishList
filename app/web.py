@@ -150,6 +150,12 @@ def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_sessio
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
 
+@router.post("/ui/movies/{movie_id}/owned")
+def ui_set_owned(movie_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
+    services.set_owned(movie_id, owned, session)
+    return HTMLResponse(_render_wishlist_oob(session))
+
+
 @router.delete("/ui/movies/{movie_id}")
 def ui_delete_movie(movie_id: int, session: Session = Depends(get_session)):
     movie = services.get_movie(movie_id, session)

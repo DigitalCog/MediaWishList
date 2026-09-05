@@ -155,6 +155,32 @@ def test_search_result_buttons_never_target_wishlist_directly(client: TestClient
     assert 'hx-target="this"' in response.text
 
 
+def test_wishlist_shows_mark_owned_button_when_not_owned(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    response = client.get("/wishlist")
+    assert 'hx-post="/ui/movies/1/owned"' in response.text
+    assert 'hx-vals=\'{"owned": true}\'' in response.text
+
+
+def test_ui_toggle_owned_marks_and_unmarks(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    mark_response = client.post("/ui/movies/1/owned", data={"owned": "true"})
+    assert mark_response.status_code == 200
+    assert 'hx-vals=\'{"owned": false}\'' in mark_response.text
+
+    wishlist = client.get("/wishlist")
+    assert 'hx-vals=\'{"owned": false}\'' in wishlist.text
+
+    unmark_response = client.post("/ui/movies/1/owned", data={"owned": "false"})
+    assert 'hx-vals=\'{"owned": true}\'' in unmark_response.text
+
+
 def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     details = {"id": 1, "title": "Has Poster", "release_date": "2020-01-01", "poster_path": "/p.jpg"}

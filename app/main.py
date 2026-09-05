@@ -3,14 +3,11 @@ Movie Wishlist - main FastAPI application entry point.
 
 TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
-confirmed-in-library per entry). Broken into sub-TODOs 32-36 below.
-TODO 32: add `owned` (manual) and `in_library` (automatic) fields to Movie,
-plus a UI/API toggle for `owned`. Dev DB only right now, so no migration
-handling needed — destructive schema changes are fine.
+confirmed-in-library per entry). Broken into sub-TODOs 33-36 below.
 TODO 33: common LibraryClient interface (e.g. has_movie(tmdb_id, title,
 year) -> bool) shared by Plex/Jellyfin implementations. Match on TMDB ID
 first (Plex Guid entries "tmdb://<id>", Jellyfin ProviderIds.Tmdb), falling
-back to title/year. Depends on TODO 32.
+back to title/year.
 TODO 34: Plex client implementing TODO 33's interface, wired into the
 scheduler (app/scheduler.py). Verify exact Plex API endpoints/response
 shapes against current docs during implementation. Testable against a real
@@ -18,8 +15,8 @@ local Plex server today.
 TODO 35: Jellyfin client, same interface as TODO 34. Lower priority — no
 Jellyfin server available yet to verify against; likely mock-only tests
 until one exists.
-TODO 36: surface `owned`/`in_library` (TODO 32) as badges on wishlist cards
-in app/web.py's templates.
+TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
+app/web.py's templates.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
@@ -35,7 +32,6 @@ TODO 30: user accounts / auth integration. The wishlist stays a single
 shared list per instance (not per-user data) — auth is a login gate
 controlling who can view/edit that one shared list, not multi-tenancy.
 Auth provider/method still undecided; placeholder until scoped out.
-TODO 28 depends on this.
 """
 from contextlib import asynccontextmanager
 
@@ -47,7 +43,7 @@ from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
 from app.models import Movie
 from app.scheduler import shutdown_scheduler, start_scheduler
-from app.schemas import MovieCreate
+from app.schemas import MovieCreate, MovieOwnedUpdate
 from app.web import router as web_router
 
 
@@ -100,6 +96,13 @@ def resync_movie(movie_id: int, session: Session = Depends(get_session)):
     """Re-fetches this entry's title/year/poster/overview from TMDB via its
     stored tmdb_id. Only applies to TMDB-linked entries."""
     return services.resync_movie(movie_id, session)
+
+
+@app.patch("/movies/{movie_id}/owned", response_model=Movie)
+def set_owned(movie_id: int, body: MovieOwnedUpdate, session: Session = Depends(get_session)):
+    """Manually flags whether a wishlisted movie has been bought, independent
+    of in_library (which is only ever set by a future automatic library check)."""
+    return services.set_owned(movie_id, body.owned, session)
 
 
 @app.delete("/movies/{movie_id}", status_code=204)
