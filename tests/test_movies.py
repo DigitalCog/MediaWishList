@@ -47,6 +47,35 @@ def test_movie_added_at_default_is_timezone_aware():
     assert movie.added_at.tzinfo is not None
 
 
+def test_movie_owned_and_in_library_default_to_false(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    assert created["owned"] is False
+    assert created["in_library"] is False
+
+
+def test_set_owned_updates_movie(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+
+    response = client.patch(f"/movies/{created['id']}/owned", json={"owned": True})
+    assert response.status_code == 200
+    assert response.json()["owned"] is True
+
+    unset = client.patch(f"/movies/{created['id']}/owned", json={"owned": False})
+    assert unset.json()["owned"] is False
+
+
+def test_set_owned_not_found(client: TestClient):
+    response = client.patch("/movies/999/owned", json={"owned": True})
+    assert response.status_code == 404
+
+
+def test_set_owned_requires_boolean_body(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+
+    response = client.patch(f"/movies/{created['id']}/owned", json={})
+    assert response.status_code == 422
+
+
 def test_list_movies_returns_newest_first(client: TestClient, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="First")
     _add_movie(client, monkeypatch, tmdb_id=2, title="Second")

@@ -66,6 +66,15 @@ def resync_movie(movie_id: int, session: Session) -> Movie:
     return movie
 
 
+def set_owned(movie_id: int, owned: bool, session: Session) -> Movie:
+    movie = get_movie(movie_id, session)
+    movie.owned = owned
+    session.add(movie)
+    session.commit()
+    session.refresh(movie)
+    return movie
+
+
 def delete_movie(movie_id: int, session: Session) -> None:
     movie = get_movie(movie_id, session)
     session.delete(movie)

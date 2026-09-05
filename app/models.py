@@ -15,6 +15,10 @@ class Movie(SQLModel, table=True):
     tmdb_id: int | None = None
     poster_path: str | None = None
     overview: str | None = None
+    owned: bool = False
+    # Automatic - set by a future Plex/Jellyfin library check (TODO 34/35),
+    # never toggled directly. Always False until those checks exist.
+    in_library: bool = False
     added_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
