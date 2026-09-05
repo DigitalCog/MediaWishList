@@ -6,6 +6,10 @@ mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/co
 
 TODO 24: add a scheduled backup (e.g. a timestamped copy of the SQLite
 file) — cheap insurance for a self-hosted single-file database.
+TODO 29: store any locally-cached assets (e.g. TODO 27's poster cache)
+under this same persistent-volume location (DATA_DIR / /config), not
+inside the application's own code/build tree — keeps repeated Docker
+builds from bloating the image with accumulated cached data.
 """
 import os
 from pathlib import Path

@@ -22,6 +22,11 @@ ntfy/Discord) when a wishlisted movie is detected in the Plex/Jellyfin
 library once TODO 3 exists, instead of requiring a manual check.
 TODO 23: add sorting for the wishlist (title, year, rating) and/or a
 manual priority order, instead of the current fixed newest-added-first.
+TODO 30: user accounts / auth integration. The wishlist stays a single
+shared list per instance (not per-user data) — auth is a login gate
+controlling who can view/edit that one shared list, not multi-tenancy.
+Auth provider/method still undecided; placeholder until scoped out.
+TODO 28 depends on this.
 """
 from contextlib import asynccontextmanager
 

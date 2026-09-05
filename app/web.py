@@ -23,13 +23,22 @@ TODO 25: Settings page — add scheduler settings (e.g. how often to run the
 SQLite backup (TODO 24) and/or check the Plex/Jellyfin library (TODO 3) for
 matches) once those background jobs exist.
 TODO 27: cache poster images locally (e.g. under /config, alongside the
-SQLite DB) the first time a movie is added or resynced, instead of always
-hotlinking TMDB's CDN. When rendering a poster, check for the local file
-first and only fetch from TMDB (caching the result) if it isn't there yet.
-Makes the wishlist's posters resilient when TMDB is unreachable, and needs
-a test confirming GET / (and GET /movies) still return 200 with the
-wishlist and its cached posters intact even when TMDB is completely
-unreachable (a connection error, not just a 4xx/5xx TMDB response).
+SQLite DB — see TODO 29 for where) the first time a movie is added or
+resynced, instead of always hotlinking TMDB's CDN. Establishes a
+local-first pattern for the wishlist generally: any wishlist data or
+asset should be read from local storage first, only hitting TMDB when
+it's genuinely missing there, and TMDB should never be a hard dependency
+for loading the wishlist itself. Needs tests confirming (a) GET / and
+GET /movies still return 200 with the wishlist and its cached posters
+intact when TMDB is completely unreachable (a connection error, not
+just a 4xx/5xx TMDB response), and (b) that local storage is actually
+checked before TMDB is ever called, so a future change can't silently
+regress back to always hitting TMDB.
+TODO 28: standardize routes — give the wishlist its own path (e.g.
+/wishlist) alongside /search and /settings instead of living at /, with
+/ redirecting to it. Once user accounts/auth exist (TODO 30), / can then
+serve as a login/landing redirect rather than always assuming "my
+wishlist".
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
