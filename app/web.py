@@ -13,6 +13,10 @@ etc.) controlling the padding/sizing of the poster grid used by both the
 Search page and the wishlist.
 TODO 17: replace the sidebar's placeholder emoji + text branding with a
 proper logo.
+TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
+the synopsis/overview when a card is clicked, for both wishlist and
+search-result items. Movie.overview is already fetched/stored from TMDB
+but never displayed anywhere in the UI.
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
