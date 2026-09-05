@@ -19,6 +19,9 @@ search-result items. Movie.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
+TODO 25: Settings page — add scheduler settings (e.g. how often to run the
+SQLite backup (TODO 24) and/or check the Plex/Jellyfin library (TODO 3) for
+matches) once those background jobs exist.
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
