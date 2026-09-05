@@ -1,5 +1,30 @@
 from fastapi.testclient import TestClient
 
+from app import tmdb
+
+
+class FakeResponse:
+    def __init__(self, status_code: int, json_data: dict):
+        self.status_code = status_code
+        self._json_data = json_data
+
+    def json(self):
+        return self._json_data
+
+    def raise_for_status(self):
+        pass
+
+
+def _add_movie(client: TestClient, monkeypatch, *, tmdb_id: int, title: str, year: int | None = None):
+    """Creates a movie via the JSON API's tmdb_id path, standing in for
+    fixture data in tests that aren't themselves about TMDB response
+    mapping (that's covered by tests/test_tmdb.py)."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    release_date = f"{year}-01-01" if year else ""
+    details = {"id": tmdb_id, "title": title, "release_date": release_date}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    return client.post("/movies", json={"tmdb_id": tmdb_id})
+
 
 def test_health_check(client: TestClient):
     response = client.get("/health")
@@ -13,41 +38,16 @@ def test_list_movies_empty(client: TestClient):
     assert response.json() == []
 
 
-def test_add_movie(client: TestClient):
-    response = client.post("/movies", json={"title": "Dune", "year": 2021})
-    assert response.status_code == 201
-    data = response.json()
-    assert data["title"] == "Dune"
-    assert data["year"] == 2021
-    assert data["id"] is not None
-    assert data["added_at"] is not None
-
-
-def test_add_movie_without_year(client: TestClient):
-    response = client.post("/movies", json={"title": "Arrival"})
-    assert response.status_code == 201
-    assert response.json()["year"] is None
-
-
-def test_add_movie_rejects_duplicate_title(client: TestClient):
-    first = client.post("/movies", json={"title": "Dune"})
-    assert first.status_code == 201
-
-    response = client.post("/movies", json={"title": "dune"})
-    assert response.status_code == 409
-    assert len(client.get("/movies").json()) == 1
-
-
-def test_list_movies_returns_newest_first(client: TestClient):
-    client.post("/movies", json={"title": "First"})
-    client.post("/movies", json={"title": "Second"})
+def test_list_movies_returns_newest_first(client: TestClient, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="First")
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Second")
 
     titles = [movie["title"] for movie in client.get("/movies").json()]
     assert titles == ["Second", "First"]
 
 
-def test_get_movie(client: TestClient):
-    created = client.post("/movies", json={"title": "Dune"}).json()
+def test_get_movie(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
     response = client.get(f"/movies/{created['id']}")
     assert response.status_code == 200
@@ -59,8 +59,8 @@ def test_get_movie_not_found(client: TestClient):
     assert response.status_code == 404
 
 
-def test_delete_movie(client: TestClient):
-    created = client.post("/movies", json={"title": "Dune"}).json()
+def test_delete_movie(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
     response = client.delete(f"/movies/{created['id']}")
     assert response.status_code == 204

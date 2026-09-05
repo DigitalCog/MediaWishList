@@ -106,11 +106,3 @@ def test_delete_then_search_shows_add_button_again(client: TestClient, monkeypat
     search_response = client.get("/ui/search", params={"query": "Dune"})
     assert 'hx-post="/ui/movies"' in search_response.text
     assert "hx-delete" not in search_response.text
-
-
-def test_delete_without_tmdb_id_has_no_search_item_update(client: TestClient):
-    client.post("/movies", json={"title": "Manual Entry"})
-
-    response = client.delete("/ui/movies/1")
-    assert response.status_code == 200
-    assert "search-result-" not in response.text
