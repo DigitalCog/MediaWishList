@@ -8,9 +8,10 @@ https://www.themoviedb.org/settings/api). `.env` is gitignored and is read
 both by the app locally (via python-dotenv) and by `docker-compose.yml` (via
 `env_file`), so it's the one place to set it regardless of how you run this.
 
-Two more variables are optional (see `.env.example` for defaults):
-`LOG_LEVEL` controls log verbosity, and `SCHEDULER_INTERVAL_MINUTES`
-controls how often the app's background scheduler runs its jobs.
+`LOG_LEVEL` and `SCHEDULER_INTERVAL_MINUTES` are also both editable from the
+app's Settings page. Only set them in `.env` if you want to pin a value via
+docker-compose/environment instead — when set, that always wins over the
+Settings page and locks the corresponding field there.
 
 ## Running
 

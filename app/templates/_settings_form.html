@@ -1,0 +1,17 @@
+<form id="settings-form" class="settings-form" hx-post="/ui/settings" hx-target="#settings-form" hx-swap="outerHTML">
+    <div class="field">
+        <label for="log_level">Log level</label>
+        <select id="log_level" name="log_level"{% if log_level_locked %} disabled{% endif %}>
+            {% for level in ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] %}
+            <option value="{{ level }}"{% if level == settings.log_level %} selected{% endif %}>{{ level }}</option>
+            {% endfor %}
+        </select>
+        {% if log_level_locked %}<p class="muted">Set via the LOG_LEVEL environment variable.</p>{% endif %}
+    </div>
+    <div class="field">
+        <label for="scheduler_interval_minutes">Scheduler check interval (minutes)</label>
+        <input type="number" id="scheduler_interval_minutes" name="scheduler_interval_minutes" value="{{ settings.scheduler_interval_minutes }}" min="1"{% if scheduler_interval_locked %} disabled{% endif %}>
+        {% if scheduler_interval_locked %}<p class="muted">Set via the SCHEDULER_INTERVAL_MINUTES environment variable.</p>{% endif %}
+    </div>
+    <button type="submit" class="add-btn">Save</button>
+</form>

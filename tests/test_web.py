@@ -7,7 +7,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app import tmdb
+from app import scheduler, tmdb
 
 DUNE_PART_TWO = {
     "id": 693134,
@@ -51,6 +51,50 @@ def test_settings_page_renders(client: TestClient):
     response = client.get("/settings")
     assert response.status_code == 200
     assert "Settings" in response.text
+
+
+def test_settings_page_shows_current_values(client: TestClient):
+    response = client.get("/settings")
+    assert '<option value="INFO" selected>' in response.text
+    assert 'name="scheduler_interval_minutes" value="60"' in response.text
+
+
+def test_ui_settings_updates_and_rerenders(client: TestClient):
+    # The scheduler isn't started by TestClient (lifespan doesn't run), but
+    # update_settings reschedules its job - needs one registered first.
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings", data={"log_level": "DEBUG", "scheduler_interval_minutes": 45}
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="DEBUG" selected>' in response.text
+    assert 'name="scheduler_interval_minutes" value="45"' in response.text
+
+    # Persisted, not just applied to the in-memory response.
+    again = client.get("/settings")
+    assert '<option value="DEBUG" selected>' in again.text
+
+
+def test_ui_settings_rejects_invalid_log_level(client: TestClient):
+    response = client.post(
+        "/ui/settings", data={"log_level": "NOT_A_LEVEL", "scheduler_interval_minutes": 60}
+    )
+    assert response.status_code == 422
+
+
+def test_settings_page_disables_env_locked_field(client: TestClient, monkeypatch):
+    from app import services
+
+    monkeypatch.setattr(services, "SCHEDULER_INTERVAL_MINUTES", 90)
+
+    response = client.get("/settings")
+    match = re.search(r'<input[^>]*name="scheduler_interval_minutes"[^>]*>', response.text)
+    assert match is not None
+    assert "disabled" in match.group(0)
+    assert 'value="90"' in match.group(0)
 
 
 def test_sidebar_active_link_highlighting(client: TestClient):

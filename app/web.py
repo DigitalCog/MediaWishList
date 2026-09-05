@@ -95,9 +95,39 @@ def search_page(request: Request):
     return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
 
 
+def _settings_context(session: Session) -> dict:
+    return {
+        "settings": services.get_settings(session),
+        "log_level_locked": services.LOG_LEVEL is not None,
+        "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
+    }
+
+
 @router.get("/settings")
-def settings_page(request: Request):
-    return templates.TemplateResponse(request=request, name="settings.html", context={"active": "settings"})
+def settings_page(request: Request, session: Session = Depends(get_session)):
+    return templates.TemplateResponse(
+        request=request,
+        name="settings.html",
+        context={"active": "settings", **_settings_context(session)},
+    )
+
+
+@router.post("/ui/settings")
+def ui_update_settings(
+    log_level: str | None = Form(None),
+    scheduler_interval_minutes: int | None = Form(None),
+    session: Session = Depends(get_session),
+):
+    current = services.get_settings(session)
+    services.update_settings(
+        session,
+        log_level=log_level if log_level is not None else current.log_level,
+        scheduler_interval_minutes=(
+            scheduler_interval_minutes if scheduler_interval_minutes is not None else current.scheduler_interval_minutes
+        ),
+    )
+    html = templates.get_template("_settings_form.html").render(**_settings_context(session))
+    return HTMLResponse(html)
 
 
 @router.get("/ui/search")
