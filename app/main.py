@@ -39,6 +39,7 @@ def list_movies(session: Session = Depends(get_session)):
 
 @app.post("/movies", response_model=Movie, status_code=201)
 def add_movie(movie: MovieCreate, session: Session = Depends(get_session)):
+    # TODO: reject duplicate titles (case-insensitive) instead of allowing repeats.
     db_movie = Movie.model_validate(movie)
     session.add(db_movie)
     session.commit()
@@ -61,3 +62,10 @@ def delete_movie(movie_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Movie not found")
     session.delete(movie)
     session.commit()
+
+
+# TODO: PATCH /movies/{movie_id} to edit an existing wishlist entry's title/year.
+
+
+# TODO: Plex/Jellyfin integration — check a configured library for wishlisted
+# titles and mark matching entries as watched/acquired.
