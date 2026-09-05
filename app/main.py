@@ -1,5 +1,10 @@
 """
 Movie Wishlist - main FastAPI application entry point.
+
+TODO 1: reject duplicate titles (case-insensitive) on POST /movies.
+TODO 2: PATCH /movies/{movie_id} to edit an existing wishlist entry's title/year.
+TODO 3: Plex/Jellyfin integration — check a configured library for wishlisted
+titles and mark matching entries as watched/acquired.
 """
 from contextlib import asynccontextmanager
 
