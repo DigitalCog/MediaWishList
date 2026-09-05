@@ -4,6 +4,15 @@ Server-rendered HTML UI, backed by the same business logic as the JSON API
 
 TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
 results already on the wishlist; more filters likely to follow).
+TODO 15: Settings page — add a Theme option (Light/Dark, possibly more)
+that overrides the current prefers-color-scheme-only behavior; needs a way
+to persist the choice (e.g. localStorage or a cookie) since there's no
+user accounts/backend settings storage yet.
+TODO 16: Settings page — add a grid density option ("Compact"/"Comfy",
+etc.) controlling the padding/sizing of the poster grid used by both the
+Search page and the wishlist.
+TODO 17: replace the sidebar's placeholder emoji + text branding with a
+proper logo.
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
