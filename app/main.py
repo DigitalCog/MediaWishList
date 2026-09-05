@@ -44,6 +44,7 @@ from sqlmodel import Session
 
 from app import services, tmdb
 from app.database import get_session, init_db
+from app.logging_config import configure_logging
 from app.models import Movie
 from app.schemas import MovieCreate
 from app.web import router as web_router
@@ -51,6 +52,7 @@ from app.web import router as web_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_logging()
     # Runs once on startup: creates tables if they don't exist yet.
     init_db()
     yield

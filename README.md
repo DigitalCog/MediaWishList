@@ -8,6 +8,9 @@ https://www.themoviedb.org/settings/api). `.env` is gitignored and is read
 both by the app locally (via python-dotenv) and by `docker-compose.yml` (via
 `env_file`), so it's the one place to set it regardless of how you run this.
 
+`LOG_LEVEL` is also optional (see `.env.example` for its default) and
+controls log verbosity.
+
 ## Running
 
 **Docker Compose (recommended):**
