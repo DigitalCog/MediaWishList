@@ -1,9 +1,7 @@
 """
 Database models.
-
-TODO 4: datetime.utcnow() is deprecated; switch to datetime.now(timezone.utc).
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel
 
@@ -15,4 +13,4 @@ class Movie(SQLModel, table=True):
     tmdb_id: int | None = None
     poster_path: str | None = None
     overview: str | None = None
-    added_at: datetime = Field(default_factory=datetime.utcnow)
+    added_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

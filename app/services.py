@@ -41,6 +41,26 @@ def create_movie(movie: MovieCreate, session: Session) -> Movie:
     return db_movie
 
 
+def resync_movie(movie_id: int, session: Session) -> Movie:
+    """Re-fetches a TMDB-linked entry's title/year/poster/overview from TMDB
+    via its stored tmdb_id, pulling in any TMDB-side correction."""
+    movie = get_movie(movie_id, session)
+    if movie.tmdb_id is None:
+        raise HTTPException(status_code=400, detail="This entry has no tmdb_id to re-sync from")
+
+    details = tmdb.get_movie(movie.tmdb_id)
+    release_date = details.get("release_date") or ""
+    movie.title = details["title"]
+    movie.year = int(release_date[:4]) if release_date else None
+    movie.poster_path = details.get("poster_path")
+    movie.overview = details.get("overview")
+
+    session.add(movie)
+    session.commit()
+    session.refresh(movie)
+    return movie
+
+
 def delete_movie(movie_id: int, session: Session) -> None:
     movie = get_movie(movie_id, session)
     session.delete(movie)
