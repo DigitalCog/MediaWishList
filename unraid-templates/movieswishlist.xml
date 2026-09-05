@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>MoviesWishList</Name>
+  <Repository>ghcr.io/digitalcog/movieswishlist:latest</Repository>
+  <Registry>https://github.com/DigitalCog/MoviesWishList/pkgs/container/movieswishlist</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/DigitalCog/MoviesWishList/issues</Support>
+  <Project>https://github.com/DigitalCog/MoviesWishList</Project>
+  <Overview>A Plex/Jellyfin movie wishlist manager. Search TMDB and add titles to your wishlist.</Overview>
+  <Category>MediaApp:Video Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8000]/docs</WebUI>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI Port" Target="8000" Default="8000" Mode="tcp" Description="Port for the web UI/API" Type="Port" Display="always" Required="true" Mask="false">8000</Config>
+  <Config Name="Config Path" Target="/config" Default="/mnt/user/appdata/movieswishlist" Mode="rw" Description="Persistent storage for the SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/movieswishlist</Config>
+  <Config Name="TMDB API Key" Target="TMDB_API_KEY" Default="" Mode="" Description="API key from https://www.themoviedb.org/settings/api, used to look up movie metadata" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+</Container>
