@@ -1,0 +1,16 @@
+{% macro render(result_id, title, year, poster_path, wishlist_id=None, oob=False) %}
+<li id="search-result-{{ result_id }}" class="movie-card"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {% if poster_path %}
+    <img src="https://image.tmdb.org/t/p/w92{{ poster_path }}" alt="">
+    {% endif %}
+    <div class="meta">
+        <div class="title">{{ title }}</div>
+        {% if year %}<div class="year">{{ year }}</div>{% endif %}
+    </div>
+    {% if wishlist_id %}
+    <button class="remove-btn" hx-delete="/ui/movies/{{ wishlist_id }}" hx-target="#wishlist" hx-swap="innerHTML">Remove</button>
+    {% else %}
+    <button class="add-btn" hx-post="/ui/movies" hx-vals='{"tmdb_id": {{ result_id }}}' hx-target="#wishlist" hx-swap="innerHTML">Add</button>
+    {% endif %}
+</li>
+{% endmacro %}

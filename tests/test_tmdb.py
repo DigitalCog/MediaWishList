@@ -59,6 +59,19 @@ def test_add_movie_from_tmdb_id(client: TestClient, monkeypatch):
     assert data["overview"] == details["overview"]
 
 
+def test_add_movie_rejects_duplicate_tmdb_id(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 693134, "title": "Dune: Part Two", "release_date": "2024-02-27"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+
+    first = client.post("/movies", json={"tmdb_id": 693134})
+    assert first.status_code == 201
+
+    response = client.post("/movies", json={"tmdb_id": 693134})
+    assert response.status_code == 409
+    assert len(client.get("/movies").json()) == 1
+
+
 def test_add_movie_tmdb_not_found(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(404, {}))
