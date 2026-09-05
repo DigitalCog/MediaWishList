@@ -5,9 +5,9 @@ Server-rendered HTML UI, backed by the same business logic as the JSON API
 TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
 results already on the wishlist; more filters likely to follow).
 TODO 15: Settings page — add a Theme option (Light/Dark, possibly more)
-that overrides the current prefers-color-scheme-only behavior; needs a way
-to persist the choice (e.g. localStorage or a cookie) since there's no
-user accounts/backend settings storage yet.
+that overrides the current prefers-color-scheme-only behavior. Backend
+settings storage now exists (app.models.Settings, app.services.get_settings/
+update_settings) - add a theme field there rather than localStorage/cookies.
 TODO 16: Settings page — add a grid density option ("Compact"/"Comfy",
 etc.) controlling the padding/sizing of the poster grid used by both the
 Search page and the wishlist.
@@ -19,10 +19,10 @@ search-result items. Movie.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
-TODO 25: Settings page — add UI for the scheduler's check interval and for
-enabling/disabling the SQLite backup (TODO 24) and Plex/Jellyfin checks
-(TODO 34/35) once those jobs exist. The scheduler itself already runs
-(app/scheduler.py), configured via SCHEDULER_INTERVAL_MINUTES for now.
+TODO 25: Settings page — add a way to enable/disable individual scheduled
+jobs (the SQLite backup, TODO 24, and Plex/Jellyfin checks, TODO 34/35)
+once those jobs exist, alongside the check-interval control that already
+exists there.
 TODO 27: cache poster images locally (e.g. under /config, alongside the
 SQLite DB — see TODO 29 for where) the first time a movie is added or
 resynced, instead of always hotlinking TMDB's CDN. Establishes a
