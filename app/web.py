@@ -17,6 +17,8 @@ TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
 the synopsis/overview when a card is clicked, for both wishlist and
 search-result items. Movie.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
+TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
+via TMDB's similar/recommendations endpoint.
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse

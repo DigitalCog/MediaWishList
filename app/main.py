@@ -2,8 +2,11 @@
 Movie Wishlist - main FastAPI application entry point.
 
 TODO 2: PATCH /movies/{movie_id} to edit an existing wishlist entry's title/year.
-TODO 3: Plex/Jellyfin integration — check a configured library for wishlisted
-titles and mark matching entries as watched/acquired.
+TODO 3: Plex/Jellyfin integration. Core goal: a working shopping list for
+buying blu-rays, distinguishing three states per entry — wishlisted (not
+owned), owned but not yet added to the library, and confirmed in the
+library (checked against a configured Plex/Jellyfin library). TODO 21
+(notify on library match) is a nice-to-have, not the core requirement.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
@@ -15,6 +18,11 @@ stdout so Docker/Unraid captures it in the container logs) to help diagnose
 connection issues at runtime — especially outbound TMDB API failures/
 timeouts in app/tmdb.py, which currently raise an HTTPException with no
 server-side log record of the underlying network error.
+TODO 21 (optional/nice-to-have, not core): notify (e.g. webhook to
+ntfy/Discord) when a wishlisted movie is detected in the Plex/Jellyfin
+library once TODO 3 exists, instead of requiring a manual check.
+TODO 23: add sorting for the wishlist (title, year, rating) and/or a
+manual priority order, instead of the current fixed newest-added-first.
 """
 from contextlib import asynccontextmanager
 
