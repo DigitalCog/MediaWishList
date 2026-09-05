@@ -2,6 +2,9 @@
 Tests for the TMDB-backed endpoints. Outbound calls (httpx.get inside
 app.tmdb) are monkeypatched so these never hit the real TMDB API.
 """
+import logging
+
+import httpx
 from fastapi.testclient import TestClient
 
 from app import tmdb
@@ -131,3 +134,18 @@ def test_resync_movie_without_tmdb_id_rejected(client: TestClient, session):
 
     response = client.patch(f"/movies/{movie.id}")
     assert response.status_code == 400
+
+
+def test_tmdb_connection_failure_is_logged_and_returns_502(client: TestClient, monkeypatch, caplog):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(tmdb.httpx, "get", raise_connect_error)
+
+    with caplog.at_level(logging.ERROR):
+        response = client.get("/tmdb/search", params={"query": "Dune"})
+
+    assert response.status_code == 502
+    assert any("TMDB request" in record.message for record in caplog.records)
