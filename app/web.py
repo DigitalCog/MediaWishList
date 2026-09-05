@@ -22,6 +22,14 @@ via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add scheduler settings (e.g. how often to run the
 SQLite backup (TODO 24) and/or check the Plex/Jellyfin library (TODO 3) for
 matches) once those background jobs exist.
+TODO 27: cache poster images locally (e.g. under /config, alongside the
+SQLite DB) the first time a movie is added or resynced, instead of always
+hotlinking TMDB's CDN. When rendering a poster, check for the local file
+first and only fetch from TMDB (caching the result) if it isn't there yet.
+Makes the wishlist's posters resilient when TMDB is unreachable, and needs
+a test confirming GET / (and GET /movies) still return 200 with the
+wishlist and its cached posters intact even when TMDB is completely
+unreachable (a connection error, not just a 4xx/5xx TMDB response).
 """
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
