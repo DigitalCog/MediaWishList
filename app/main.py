@@ -8,13 +8,14 @@ titles and mark matching entries as watched/acquired.
 """
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
-from sqlmodel import Session, select
+from fastapi import Depends, FastAPI
+from sqlmodel import Session
 
-from app import tmdb
+from app import services, tmdb
 from app.database import get_session, init_db
 from app.models import Movie
 from app.schemas import MovieCreate
+from app.web import router as web_router
 
 
 @asynccontextmanager
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Movie Wishlist", lifespan=lifespan)
+app.include_router(web_router)
 
 
 @app.get("/health")
@@ -33,14 +35,9 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.get("/")
-def root():
-    return {"message": "Movie Wishlist API is running. See /docs for the interactive API."}
-
-
 @app.get("/movies", response_model=list[Movie])
 def list_movies(session: Session = Depends(get_session)):
-    return session.exec(select(Movie).order_by(Movie.added_at.desc())).all()
+    return services.list_movies(session)
 
 
 @app.get("/tmdb/search")
@@ -51,39 +48,14 @@ def search_tmdb(query: str):
 
 @app.post("/movies", response_model=Movie, status_code=201)
 def add_movie(movie: MovieCreate, session: Session = Depends(get_session)):
-    if movie.tmdb_id is not None:
-        details = tmdb.get_movie(movie.tmdb_id)
-        release_date = details.get("release_date") or ""
-        db_movie = Movie(
-            title=details["title"],
-            year=int(release_date[:4]) if release_date else None,
-            tmdb_id=details["id"],
-            poster_path=details.get("poster_path"),
-            overview=details.get("overview"),
-        )
-    elif movie.title:
-        db_movie = Movie(title=movie.title, year=movie.year)
-    else:
-        raise HTTPException(status_code=422, detail="Either title or tmdb_id is required")
-
-    session.add(db_movie)
-    session.commit()
-    session.refresh(db_movie)
-    return db_movie
+    return services.create_movie(movie, session)
 
 
 @app.get("/movies/{movie_id}", response_model=Movie)
 def get_movie(movie_id: int, session: Session = Depends(get_session)):
-    movie = session.get(Movie, movie_id)
-    if movie is None:
-        raise HTTPException(status_code=404, detail="Movie not found")
-    return movie
+    return services.get_movie(movie_id, session)
 
 
 @app.delete("/movies/{movie_id}", status_code=204)
 def delete_movie(movie_id: int, session: Session = Depends(get_session)):
-    movie = session.get(Movie, movie_id)
-    if movie is None:
-        raise HTTPException(status_code=404, detail="Movie not found")
-    session.delete(movie)
-    session.commit()
+    services.delete_movie(movie_id, session)

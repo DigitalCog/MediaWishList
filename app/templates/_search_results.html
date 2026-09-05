@@ -1,0 +1,14 @@
+{% for result in results %}
+<li class="movie-card">
+    {% if result.poster_path %}
+    <img src="https://image.tmdb.org/t/p/w92{{ result.poster_path }}" alt="">
+    {% endif %}
+    <div class="meta">
+        <div class="title">{{ result.title }}</div>
+        {% if result.release_date %}<div class="year">{{ result.release_date[:4] }}</div>{% endif %}
+    </div>
+    <button class="add-btn" hx-post="/ui/movies" hx-vals='{"tmdb_id": {{ result.id }}}' hx-target="#wishlist" hx-swap="innerHTML">Add</button>
+</li>
+{% else %}
+{% if query %}<li class="empty">No results for "{{ query }}".</li>{% endif %}
+{% endfor %}

@@ -3,3 +3,5 @@ uvicorn[standard]
 sqlmodel
 httpx
 python-dotenv
+jinja2
+python-multipart

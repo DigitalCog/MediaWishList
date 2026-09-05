@@ -1,0 +1,14 @@
+{% for movie in movies %}
+<li class="movie-card">
+    {% if movie.poster_path %}
+    <img src="https://image.tmdb.org/t/p/w92{{ movie.poster_path }}" alt="">
+    {% endif %}
+    <div class="meta">
+        <div class="title">{{ movie.title }}</div>
+        {% if movie.year %}<div class="year">{{ movie.year }}</div>{% endif %}
+    </div>
+    <button class="remove-btn" hx-delete="/ui/movies/{{ movie.id }}" hx-target="#wishlist" hx-swap="innerHTML">Remove</button>
+</li>
+{% else %}
+<li class="empty">Your wishlist is empty — search above to add something.</li>
+{% endfor %}
