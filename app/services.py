@@ -5,9 +5,13 @@ UI (app/web.py), so both talk to the database the same way.
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app import tmdb
-from app.models import Movie
+from app import scheduler, tmdb
+from app.config import LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
+from app.logging_config import set_log_level
+from app.models import Movie, Settings
 from app.schemas import MovieCreate
+
+VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
 def list_movies(session: Session) -> list[Movie]:
@@ -66,3 +70,54 @@ def delete_movie(movie_id: int, session: Session) -> None:
     movie = get_movie(movie_id, session)
     session.delete(movie)
     session.commit()
+
+
+def get_settings(session: Session) -> Settings:
+    """Returns the single Settings row, creating it (with model defaults) if
+    it doesn't exist yet. For each field, an explicitly-set env var always
+    overwrites whatever's stored - re-asserted on every call, not just once -
+    so a docker-compose env var change still takes effect on the next
+    restart or settings-page view, same as before this table existed."""
+    settings = session.get(Settings, 1)
+    is_new = settings is None
+    if is_new:
+        settings = Settings(id=1)
+
+    env_overridden = False
+    if LOG_LEVEL is not None and settings.log_level != LOG_LEVEL:
+        settings.log_level = LOG_LEVEL
+        env_overridden = True
+    if SCHEDULER_INTERVAL_MINUTES is not None and settings.scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
+        settings.scheduler_interval_minutes = SCHEDULER_INTERVAL_MINUTES
+        env_overridden = True
+
+    if is_new or env_overridden:
+        session.add(settings)
+        session.commit()
+        session.refresh(settings)
+    return settings
+
+
+def update_settings(session: Session, *, log_level: str, scheduler_interval_minutes: int) -> Settings:
+    if LOG_LEVEL is not None and log_level != LOG_LEVEL:
+        raise HTTPException(status_code=422, detail="log_level is set via the LOG_LEVEL environment variable")
+    if SCHEDULER_INTERVAL_MINUTES is not None and scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
+        raise HTTPException(
+            status_code=422,
+            detail="scheduler_interval_minutes is set via the SCHEDULER_INTERVAL_MINUTES environment variable",
+        )
+    if log_level not in VALID_LOG_LEVELS:
+        raise HTTPException(status_code=422, detail=f"log_level must be one of {sorted(VALID_LOG_LEVELS)}")
+    if scheduler_interval_minutes < 1:
+        raise HTTPException(status_code=422, detail="scheduler_interval_minutes must be at least 1")
+
+    settings = get_settings(session)
+    settings.log_level = log_level
+    settings.scheduler_interval_minutes = scheduler_interval_minutes
+    session.add(settings)
+    session.commit()
+    session.refresh(settings)
+
+    set_log_level(log_level)
+    scheduler.reschedule_heartbeat(scheduler_interval_minutes)
+    return settings
