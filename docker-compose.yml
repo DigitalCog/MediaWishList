@@ -1,0 +1,10 @@
+services:
+  wishlist:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config:/config
+    env_file:
+      - .env
+    restart: unless-stopped
