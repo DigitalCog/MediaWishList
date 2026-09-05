@@ -5,9 +5,6 @@ TODO 2: PATCH /movies/{movie_id} to re-sync a TMDB-linked entry's
     title/year/poster/overview by re-fetching from TMDB via its stored
     tmdb_id, so a TMDB-side correction can be pulled in without deleting
     and re-adding the entry.
-TODO 26: PATCH /movies/{movie_id} to edit a manually-added entry's (no
-    tmdb_id) title/year directly, since that data is user-typed and has
-    no TMDB record to re-sync from.
 TODO 3: Plex/Jellyfin integration. Core goal: a working shopping list for
 buying blu-rays, distinguishing three states per entry — wishlisted (not
 owned), owned but not yet added to the library, and confirmed in the

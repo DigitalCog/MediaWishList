@@ -45,9 +45,23 @@ def _render_search_item(*, result_id: int, title: str, year: int | None, poster_
     """Renders a single search-result card as an out-of-band swap, so a
     visible search result can flip between Add/Remove without re-searching."""
     template = templates.get_template("_search_result_item.html")
-    return template.module.render(
+    # str(...): a macro's return value is markupsafe.Markup, and concatenating
+    # a plain str with Markup via `+` HTML-escapes the plain str (Markup's
+    # __radd__ takes priority over str.__add__). Converting to a plain str
+    # here avoids silently double-escaping the wishlist-list HTML it's joined with.
+    return str(template.module.render(
         result_id=result_id, title=title, year=year, poster_path=poster_path, wishlist_id=wishlist_id, oob=True
-    )
+    ))
+
+
+def _render_wishlist_oob(session: Session) -> str:
+    """Renders the wishlist grid as an out-of-band swap. Applied only if
+    #wishlist exists on the page the request came from (e.g. the Wishlist
+    page itself), and silently skipped otherwise — so Add/Remove buttons
+    don't need #wishlist to exist as their primary hx-target."""
+    movies = services.list_movies(session)
+    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
+    return f'<div id="wishlist" hx-swap-oob="innerHTML">{movie_list_html}</div>'
 
 
 @router.get("/")
@@ -82,12 +96,10 @@ def ui_search(request: Request, query: str = "", session: Session = Depends(get_
 @router.post("/ui/movies")
 def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
     movie = services.create_movie(MovieCreate(tmdb_id=tmdb_id), session)
-    movies = services.list_movies(session)
-    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
     item_html = _render_search_item(
         result_id=tmdb_id, title=movie.title, year=movie.year, poster_path=movie.poster_path, wishlist_id=movie.id
     )
-    return HTMLResponse(movie_list_html + item_html)
+    return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
 
 @router.delete("/ui/movies/{movie_id}")
@@ -96,13 +108,12 @@ def ui_delete_movie(movie_id: int, session: Session = Depends(get_session)):
     tmdb_id, title, year, poster_path = movie.tmdb_id, movie.title, movie.year, movie.poster_path
 
     services.delete_movie(movie_id, session)
-    movies = services.list_movies(session)
-    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
+    wishlist_oob = _render_wishlist_oob(session)
 
     if tmdb_id is None:
-        return HTMLResponse(movie_list_html)
+        return HTMLResponse(wishlist_oob)
 
     item_html = _render_search_item(
         result_id=tmdb_id, title=title, year=year, poster_path=poster_path, wishlist_id=None
     )
-    return HTMLResponse(movie_list_html + item_html)
+    return HTMLResponse(wishlist_oob + item_html)

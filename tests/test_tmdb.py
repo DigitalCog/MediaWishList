@@ -80,6 +80,6 @@ def test_add_movie_tmdb_not_found(client: TestClient, monkeypatch):
     assert response.status_code == 404
 
 
-def test_add_movie_requires_title_or_tmdb_id(client: TestClient):
+def test_add_movie_requires_tmdb_id(client: TestClient):
     response = client.post("/movies", json={})
     assert response.status_code == 422

@@ -108,20 +108,13 @@
             min-width: 0;
         }
 
-        .topbar {
-            padding: 1rem 2rem;
-            background: var(--surface);
-            border-bottom: 1px solid var(--border);
-        }
-
         main {
             max-width: 960px;
             margin: 0 auto;
             padding: 2rem;
         }
 
-        .search-box input,
-        .quickadd input {
+        .search-box input {
             width: 100%;
             padding: 0.75rem 1rem;
             font-size: 1rem;
@@ -133,41 +126,10 @@
             transition: border-color 0.15s, box-shadow 0.15s;
         }
 
-        .search-box input:focus,
-        .quickadd input:focus {
+        .search-box input:focus {
             outline: none;
             border-color: var(--accent);
             box-shadow: 0 0 0 3px var(--accent-soft);
-        }
-
-        .quickadd {
-            position: relative;
-            max-width: 420px;
-        }
-
-        .quickadd input { background: var(--bg); padding: 0.6rem 0.9rem; font-size: 0.95rem; }
-
-        ul.quickadd-dropdown {
-            display: none;
-            position: absolute;
-            top: calc(100% + 8px);
-            left: 0;
-            right: 0;
-            z-index: 30;
-            max-height: 420px;
-            overflow-y: auto;
-            margin: 0;
-            padding: 0.75rem;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
-            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-            gap: 0.6rem;
-        }
-
-        .quickadd:focus-within .quickadd-dropdown:not(:empty) {
-            display: grid;
         }
 
         .poster-grid {
@@ -275,14 +237,6 @@
             <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings">Settings</a>
         </nav>
         <div class="main">
-            <header class="topbar">
-                <div class="quickadd">
-                    <input type="search" name="query" placeholder="Quick add a movie…"
-                           hx-get="/ui/search" hx-trigger="input changed delay:400ms, search"
-                           hx-target="#quickadd-results" hx-swap="innerHTML">
-                    <ul id="quickadd-results" class="poster-grid quickadd-dropdown"></ul>
-                </div>
-            </header>
             <main>
                 {% block content %}{% endblock %}
             </main>
