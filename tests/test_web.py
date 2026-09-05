@@ -2,13 +2,6 @@
 Tests for the HTML UI (app/web.py). Checks that search results show
 Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
-
-TODO 27: add a test confirming GET / (and GET /movies) still return 200
-with the wishlist intact when TMDB is completely unreachable (a connection
-error, not just a 4xx/5xx TMDB response) — neither reads from TMDB today,
-but there's no regression test guarding that, and a careless future feature
-(e.g. TODO 20's watch-providers check) could accidentally couple wishlist
-loading to TMDB availability.
 """
 import re
 
