@@ -2,20 +2,6 @@
 Tests for the HTML UI (app/web.py). Checks that search results show
 Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
-
-TODO 6: add test coverage for GET /settings (currently untested).
-TODO 7: add test coverage confirming GET / and GET /search render expected
-content with a 200, not just indirectly via the name="query" regression
-tests.
-TODO 8: add test coverage for sidebar active-link highlighting (the correct
-nav-link has class="active" on each of /, /search, /settings).
-TODO 9: add test coverage for the empty-wishlist message and the
-"No results for ..." search message.
-TODO 10: add test coverage for poster-image vs. poster-placeholder rendering
-based on whether poster_path is present.
-TODO 11: add a test confirming that adding/removing a movie while on the
-Search page re-renders the wishlist correctly, and that the out-of-band
-search-result-item fragment never leaks into the visible wishlist markup.
 """
 import re
 
@@ -49,11 +35,50 @@ def fake_tmdb_get(url, **kwargs):
     return FakeResponse(200, DUNE_PART_TWO)
 
 
+def test_wishlist_page_renders(client: TestClient):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Your Wishlist" in response.text
+
+
+def test_search_page_renders(client: TestClient):
+    response = client.get("/search")
+    assert response.status_code == 200
+    assert "<h1>Search</h1>" in response.text
+
+
+def test_settings_page_renders(client: TestClient):
+    response = client.get("/settings")
+    assert response.status_code == 200
+    assert "Settings" in response.text
+
+
+def test_sidebar_active_link_highlighting(client: TestClient):
+    for path, expected_label in [("/", "Wishlist"), ("/search", "Search"), ("/settings", "Settings")]:
+        response = client.get(path)
+        match = re.search(r'<a class="nav-link active"[^>]*>([^<]+)</a>', response.text)
+        assert match is not None, f"no active nav-link found on {path}"
+        assert match.group(1) == expected_label
+
+
 def test_search_page_input_has_name_query(client: TestClient):
     response = client.get("/search")
     match = re.search(r'<input[^>]*hx-target="#search-results"[^>]*>', response.text)
     assert match is not None, "search page input not found"
     assert 'name="query"' in match.group(0)
+
+
+def test_wishlist_shows_empty_message_when_no_movies(client: TestClient):
+    response = client.get("/")
+    assert "Your wishlist is empty" in response.text
+
+
+def test_search_shows_no_results_message(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": []}))
+
+    response = client.get("/ui/search", params={"query": "Nonexistent Movie"})
+    assert 'No results for "Nonexistent Movie"' in response.text
 
 
 def test_search_shows_add_button_when_not_on_wishlist(client: TestClient, monkeypatch):
@@ -78,6 +103,28 @@ def test_search_result_buttons_never_target_wishlist_directly(client: TestClient
     response = client.get("/ui/search", params={"query": "Dune"})
     assert 'hx-target="#wishlist"' not in response.text
     assert 'hx-target="this"' in response.text
+
+
+def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 1, "title": "Has Poster", "release_date": "2020-01-01", "poster_path": "/p.jpg"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    client.post("/movies", json={"tmdb_id": 1})
+
+    response = client.get("/")
+    assert '<img class="poster" src="https://image.tmdb.org/t/p/w200/p.jpg"' in response.text
+    assert '<div class="poster-placeholder">' not in response.text
+
+
+def test_wishlist_shows_placeholder_when_no_poster_path(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 2, "title": "No Poster", "release_date": "2020-01-01", "poster_path": None}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    client.post("/movies", json={"tmdb_id": 2})
+
+    response = client.get("/")
+    assert '<div class="poster-placeholder">No Poster</div>' in response.text
+    assert "<img" not in response.text
 
 
 def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
@@ -114,6 +161,23 @@ def test_delete_then_search_shows_add_button_again(client: TestClient, monkeypat
     search_response = client.get("/ui/search", params={"query": "Dune"})
     assert 'hx-post="/ui/movies"' in search_response.text
     assert "hx-delete" not in search_response.text
+
+
+def test_add_from_search_then_wishlist_page_renders_cleanly(client: TestClient, monkeypatch):
+    """Adding a movie from the Search page updates the wishlist via an
+    out-of-band swap containing plain _movie_list.html markup. Confirms that
+    fragment never leaks search-result-item markup (ids, hx-swap-oob) into
+    the wishlist page's own rendering afterward."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Dune: Part Two" in response.text
+    assert "search-result-" not in response.text
+    assert "hx-swap-oob" not in response.text
 
 
 def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: TestClient, monkeypatch):
