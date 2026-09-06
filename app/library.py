@@ -1,5 +1,5 @@
 """
-Common interface Plex/Jellyfin clients implement (TODO 34/35), so a future
+Common interface Plex/Jellyfin clients implement (TODO 38/41), so a future
 scheduled library check can treat both the same way.
 """
 from typing import Protocol

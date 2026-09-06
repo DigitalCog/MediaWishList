@@ -1,6 +1,6 @@
 """
 Tests for app/library.py's LibraryClient interface and check_in_library
-aggregator. No real Plex/Jellyfin client exists yet (TODO 34/35), so these
+aggregator. No real Plex/Jellyfin client exists yet (TODO 38/41), so these
 use minimal fakes implementing the Protocol.
 """
 from app.library import check_in_library

@@ -47,6 +47,11 @@ def test_root_redirects_to_wishlist(client: TestClient):
     assert response.headers["location"] == "/wishlist"
 
 
+def test_sidebar_links_to_api_docs(client: TestClient):
+    response = client.get("/wishlist")
+    assert 'href="/docs"' in response.text
+
+
 def test_search_page_renders(client: TestClient):
     response = client.get("/search")
     assert response.status_code == 200

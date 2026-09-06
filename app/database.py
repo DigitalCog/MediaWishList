@@ -21,7 +21,10 @@ from sqlmodel import Session, SQLModel, create_engine
 DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = f"sqlite:///{DATA_DIR / 'wishlist.db'}"
+# Name of the SQLite file within DATA_DIR. Rarely needs changing - like
+# DATA_DIR, this is Docker/infra plumbing rather than a typical .env setting.
+DB_FILENAME = os.getenv("DB_FILENAME", "movies.db")
+DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
 
 # check_same_thread=False is required for SQLite when used with FastAPI's
 # threaded request handling.
