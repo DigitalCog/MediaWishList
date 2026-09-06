@@ -4,18 +4,18 @@ Database engine and session handling.
 Uses SQLite via SQLModel. The database file lives under /config so it can be
 mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
 
-TODO 43: real schema migrations (e.g. Alembic). init_db only calls
-SQLModel.metadata.create_all, which creates missing tables but never alters
-an existing one - adding a column to Movie/Settings (e.g. TODO 23's
-vote_average, or asset_dir) leaves an existing deployment's DB stale and
-startup fails with "no such column" until the file is deleted/recreated.
-Fine for local dev (delete the DB file) but a real problem for anyone with
-actual wishlist data once this ships past just this repo's own contributors.
+Schema changes are managed by Alembic (TODO 43) rather than
+SQLModel.metadata.create_all - see migrations/ (env.py + versions/) at the
+repo root and run_migrations below. init_db calls alembic upgrade head on
+every startup, which both creates a fresh DB's tables and brings an
+existing one's schema up to date.
 """
 import os
 from pathlib import Path
 
-from sqlmodel import Session, SQLModel, create_engine
+from alembic.config import Config
+from alembic import command
+from sqlmodel import Session, create_engine
 
 # Directory the DB file lives in. Defaults to a local ./data folder for
 # running outside Docker; inside the container this is overridden to /config.
@@ -37,13 +37,29 @@ BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 # threaded request handling.
 engine = create_engine(DATABASE_URL, echo=False, connect_args={"check_same_thread": False})
 
+# Repo root's alembic.ini, resolved from this file's location rather than
+# the process's cwd so this works the same whether run from Docker's
+# /app WORKDIR or a contributor's own shell.
+ALEMBIC_INI_PATH = Path(__file__).resolve().parent.parent / "alembic.ini"
+
+
+def run_migrations(db_engine=None) -> None:
+    """Runs Alembic's migrations/ against db_engine (the module's real
+    engine by default; overridable for tests against a temp DB file).
+    Brings both a fresh DB and an existing one up to today's schema -
+    see migrations/versions/0001_baseline_schema.py."""
+    cfg = Config(str(ALEMBIC_INI_PATH))
+    cfg.attributes["connectable"] = db_engine or engine
+    command.upgrade(cfg, "head")
+
 
 def init_db() -> None:
-    """Create all tables that don't already exist. Import models here so
-    SQLModel's metadata is aware of them before create_all runs."""
+    """Runs on every startup: creates a fresh DB's tables, or migrates an
+    existing one to the current schema. Import models here so SQLModel's
+    metadata (used by migrations/env.py) is aware of them first."""
     from app import models  # noqa: F401
 
-    SQLModel.metadata.create_all(engine)
+    run_migrations()
 
 
 def get_session():
