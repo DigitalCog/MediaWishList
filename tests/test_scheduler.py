@@ -2,7 +2,9 @@
 Tests for app/scheduler.py. Verifies our wiring (job registration, interval,
 start/shutdown) rather than APScheduler's own timing/clock behavior.
 """
-from app import library, scheduler
+from datetime import datetime, timedelta, timezone
+
+from app import database, library, scheduler
 from app.models import Movie
 
 
@@ -22,6 +24,18 @@ def test_start_scheduler_registers_check_library_job():
         job = scheduler.scheduler.get_job("check_library")
         assert job is not None
         assert job.trigger.interval.total_seconds() == 30 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_registers_backup_database_job_on_fixed_daily_interval():
+    """The backup cadence isn't tied to scheduler_interval_minutes (TODO 24) -
+    backing up a SQLite file that often would be excessive."""
+    scheduler.start_scheduler(30)
+    try:
+        job = scheduler.scheduler.get_job("backup_database")
+        assert job is not None
+        assert job.trigger.interval.total_seconds() == 24 * 60 * 60
     finally:
         scheduler.shutdown_scheduler()
 
@@ -96,3 +110,37 @@ def test_check_library_clears_in_library_when_no_longer_found(session, monkeypat
 
     session.refresh(movie)
     assert movie.in_library is False
+
+
+def _setup_fake_db(tmp_path, monkeypatch, content: bytes = b"fake-sqlite-bytes"):
+    monkeypatch.setattr(database, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(database, "DB_FILENAME", "movies.db")
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    monkeypatch.setattr(database, "BACKUP_DIR", backup_dir)
+    (tmp_path / "movies.db").write_bytes(content)
+    return backup_dir
+
+
+def test_backup_database_creates_timestamped_copy_of_db_file(tmp_path, monkeypatch):
+    backup_dir = _setup_fake_db(tmp_path, monkeypatch, content=b"fake-sqlite-bytes")
+
+    backup_path = scheduler._backup_database()
+
+    assert backup_path.parent == backup_dir
+    assert backup_path.exists()
+    assert backup_path.read_bytes() == b"fake-sqlite-bytes"
+    assert backup_path.name.startswith("movies.db.")
+
+
+def test_backup_database_prunes_to_retention_limit_keeping_newest(tmp_path, monkeypatch):
+    backup_dir = _setup_fake_db(tmp_path, monkeypatch)
+    base = datetime(2024, 1, 1, tzinfo=timezone.utc)
+
+    paths = [
+        scheduler._backup_database(retention=7, now=base + timedelta(seconds=i)) for i in range(10)
+    ]
+
+    remaining = sorted(backup_dir.glob("movies.db.*.bak"))
+    assert len(remaining) == 7
+    assert {p.name for p in remaining} == {p.name for p in paths[-7:]}

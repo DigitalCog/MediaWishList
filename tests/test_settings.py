@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from app import scheduler, services
+from app import posters, scheduler, services
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +21,7 @@ def test_get_settings_creates_default_row(session):
     settings = services.get_settings(session)
     assert settings.log_level == "INFO"
     assert settings.scheduler_interval_minutes == 60
+    assert settings.asset_dir == "./assets"
 
 
 def test_get_settings_returns_same_row_on_second_call(session):
@@ -48,29 +49,62 @@ def test_get_settings_reasserts_env_log_level(session, monkeypatch):
     assert settings_again.log_level == "WARNING"
 
 
-def test_update_settings_persists_and_applies(session):
-    services.update_settings(session, log_level="DEBUG", scheduler_interval_minutes=45)
+def test_get_settings_reasserts_env_asset_dir(session, monkeypatch, tmp_path):
+    monkeypatch.setattr(services, "ASSET_DIR", str(tmp_path))
+
+    settings = services.get_settings(session)
+    assert settings.asset_dir == str(tmp_path)
+
+
+def test_update_settings_persists_and_applies(session, tmp_path):
+    services.update_settings(
+        session, log_level="DEBUG", scheduler_interval_minutes=45, asset_dir=str(tmp_path)
+    )
 
     settings = services.get_settings(session)
     assert settings.log_level == "DEBUG"
     assert settings.scheduler_interval_minutes == 45
+    assert settings.asset_dir == str(tmp_path)
     assert logging.getLogger().level == logging.DEBUG
     assert scheduler.scheduler.get_job("heartbeat").trigger.interval.total_seconds() == 45 * 60
     assert scheduler.scheduler.get_job("check_library").trigger.interval.total_seconds() == 45 * 60
+    assert posters.ASSET_DIR == tmp_path
+    assert posters.POSTER_DIR == tmp_path / "posters"
+    assert posters.POSTER_DIR.exists()
 
 
-def test_update_settings_rejects_invalid_log_level(session):
+def test_update_settings_rejects_invalid_log_level(session, tmp_path):
     with pytest.raises(Exception):
-        services.update_settings(session, log_level="NOT_A_LEVEL", scheduler_interval_minutes=60)
+        services.update_settings(
+            session, log_level="NOT_A_LEVEL", scheduler_interval_minutes=60, asset_dir=str(tmp_path)
+        )
 
 
-def test_update_settings_rejects_non_positive_interval(session):
+def test_update_settings_rejects_non_positive_interval(session, tmp_path):
     with pytest.raises(Exception):
-        services.update_settings(session, log_level="INFO", scheduler_interval_minutes=0)
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=0, asset_dir=str(tmp_path)
+        )
 
 
-def test_update_settings_rejects_change_to_env_locked_field(session, monkeypatch):
+def test_update_settings_rejects_empty_asset_dir(session):
+    with pytest.raises(Exception):
+        services.update_settings(session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="  ")
+
+
+def test_update_settings_rejects_change_to_env_locked_field(session, monkeypatch, tmp_path):
     monkeypatch.setattr(services, "LOG_LEVEL", "ERROR")
 
     with pytest.raises(Exception):
-        services.update_settings(session, log_level="DEBUG", scheduler_interval_minutes=60)
+        services.update_settings(
+            session, log_level="DEBUG", scheduler_interval_minutes=60, asset_dir=str(tmp_path)
+        )
+
+
+def test_update_settings_rejects_change_to_env_locked_asset_dir(session, monkeypatch, tmp_path):
+    monkeypatch.setattr(services, "ASSET_DIR", str(tmp_path / "locked"))
+
+    with pytest.raises(Exception):
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path / "different")
+        )

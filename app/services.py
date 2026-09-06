@@ -5,8 +5,8 @@ UI (app/web.py), so both talk to the database the same way.
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app import scheduler, tmdb
-from app.config import LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
+from app import posters, scheduler, tmdb
+from app.config import ASSET_DIR, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
 from app.models import Movie, Settings
 from app.schemas import MovieCreate
@@ -14,8 +14,17 @@ from app.schemas import MovieCreate
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
-def list_movies(session: Session) -> list[Movie]:
-    return session.exec(select(Movie).order_by(Movie.added_at.desc())).all()
+SORT_OPTIONS = {
+    "added_at": Movie.added_at.desc(),
+    "title": Movie.title.asc(),
+    "year": Movie.year.desc(),
+    "rating": Movie.vote_average.desc(),
+}
+
+
+def list_movies(session: Session, sort: str = "added_at") -> list[Movie]:
+    order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
+    return session.exec(select(Movie).order_by(order_by)).all()
 
 
 def get_movie(movie_id: int, session: Session) -> Movie:
@@ -33,6 +42,7 @@ def _movie_fields_from_tmdb(details: dict) -> dict:
         "year": int(release_date[:4]) if release_date else None,
         "poster_path": details.get("poster_path"),
         "overview": details.get("overview"),
+        "vote_average": details.get("vote_average"),
     }
 
 
@@ -47,6 +57,16 @@ def create_movie(movie: MovieCreate, session: Session) -> Movie:
     session.commit()
     session.refresh(db_movie)
     return db_movie
+
+
+def get_watch_providers(movie_id: int, session: Session) -> dict:
+    """On-demand only - never called from a wishlist page load, since it's a
+    live per-movie TMDB call and would break the local-first principle
+    posters.py established (TODO 27/29)."""
+    movie = get_movie(movie_id, session)
+    if movie.tmdb_id is None:
+        return {}
+    return tmdb.get_watch_providers(movie.tmdb_id)
 
 
 def resync_movie(movie_id: int, session: Session) -> Movie:
@@ -99,6 +119,9 @@ def get_settings(session: Session) -> Settings:
     if SCHEDULER_INTERVAL_MINUTES is not None and settings.scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
         settings.scheduler_interval_minutes = SCHEDULER_INTERVAL_MINUTES
         env_overridden = True
+    if ASSET_DIR is not None and settings.asset_dir != ASSET_DIR:
+        settings.asset_dir = ASSET_DIR
+        env_overridden = True
 
     if is_new or env_overridden:
         session.add(settings)
@@ -107,7 +130,9 @@ def get_settings(session: Session) -> Settings:
     return settings
 
 
-def update_settings(session: Session, *, log_level: str, scheduler_interval_minutes: int) -> Settings:
+def update_settings(
+    session: Session, *, log_level: str, scheduler_interval_minutes: int, asset_dir: str
+) -> Settings:
     if LOG_LEVEL is not None and log_level != LOG_LEVEL:
         raise HTTPException(status_code=422, detail="log_level is set via the LOG_LEVEL environment variable")
     if SCHEDULER_INTERVAL_MINUTES is not None and scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
@@ -115,14 +140,24 @@ def update_settings(session: Session, *, log_level: str, scheduler_interval_minu
             status_code=422,
             detail="scheduler_interval_minutes is set via the SCHEDULER_INTERVAL_MINUTES environment variable",
         )
+    if ASSET_DIR is not None and asset_dir != ASSET_DIR:
+        raise HTTPException(status_code=422, detail="asset_dir is set via the ASSET_DIR environment variable")
     if log_level not in VALID_LOG_LEVELS:
         raise HTTPException(status_code=422, detail=f"log_level must be one of {sorted(VALID_LOG_LEVELS)}")
     if scheduler_interval_minutes < 1:
         raise HTTPException(status_code=422, detail="scheduler_interval_minutes must be at least 1")
+    if not asset_dir.strip():
+        raise HTTPException(status_code=422, detail="asset_dir must not be empty")
+
+    try:
+        posters.set_asset_dir(asset_dir)
+    except OSError as exc:
+        raise HTTPException(status_code=422, detail=f"Could not use asset_dir {asset_dir!r}: {exc}") from exc
 
     settings = get_settings(session)
     settings.log_level = log_level
     settings.scheduler_interval_minutes = scheduler_interval_minutes
+    settings.asset_dir = asset_dir
     session.add(settings)
     session.commit()
     session.refresh(settings)

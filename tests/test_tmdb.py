@@ -136,6 +136,27 @@ def test_resync_movie_without_tmdb_id_rejected(client: TestClient, session):
     assert response.status_code == 400
 
 
+def test_get_watch_providers_returns_us_region(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    response_data = {
+        "results": {
+            "US": {"flatrate": [{"provider_name": "Netflix"}], "link": "https://tmdb.org/watch"},
+            "GB": {"flatrate": [{"provider_name": "Some Other Service"}]},
+        }
+    }
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, response_data))
+
+    providers = tmdb.get_watch_providers(693134)
+    assert providers == {"flatrate": [{"provider_name": "Netflix"}], "link": "https://tmdb.org/watch"}
+
+
+def test_get_watch_providers_returns_empty_when_no_us_region(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
+
+    assert tmdb.get_watch_providers(693134) == {}
+
+
 def test_tmdb_connection_failure_is_logged_and_returns_502(client: TestClient, monkeypatch, caplog):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
 

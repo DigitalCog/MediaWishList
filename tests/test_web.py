@@ -5,9 +5,10 @@ flips the button state via HTMX out-of-band swaps.
 """
 import re
 
+import httpx
 from fastapi.testclient import TestClient
 
-from app import scheduler, tmdb
+from app import posters, scheduler, tmdb
 
 DUNE_PART_TWO = {
     "id": 693134,
@@ -29,10 +30,90 @@ class FakeResponse:
         pass
 
 
+class FakeTmdbImageResponse:
+    def __init__(self, status_code: int, content: bytes):
+        self.status_code = status_code
+        self.content = content
+
+    def raise_for_status(self):
+        pass
+
+
 def fake_tmdb_get(url, **kwargs):
     if "/search/movie" in url:
         return FakeResponse(200, {"results": [DUNE_PART_TWO]})
     return FakeResponse(200, DUNE_PART_TWO)
+
+
+def test_wishlist_shows_watch_providers_button(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    response = client.get("/wishlist")
+    assert 'hx-get="/ui/movies/1/watch-providers"' in response.text
+    assert 'hx-swap="outerHTML"' in response.text
+
+
+def test_ui_watch_providers_shows_streaming_services(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    monkeypatch.setattr(
+        tmdb.httpx,
+        "get",
+        lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
+    )
+
+    response = client.get("/ui/movies/1/watch-providers")
+    assert response.status_code == 200
+    assert "Netflix" in response.text
+
+
+def test_ui_watch_providers_shows_not_streaming_when_empty(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
+
+    response = client.get("/ui/movies/1/watch-providers")
+    assert response.status_code == 200
+    assert "Not currently streaming" in response.text
+
+
+def test_wishlist_page_sort_dropdown_reflects_selection(client: TestClient):
+    response = client.get("/wishlist?sort=title")
+    assert response.status_code == 200
+    assert '<option value="title" selected>' in response.text
+
+
+def test_wishlist_page_default_sort_is_newest_added(client: TestClient):
+    response = client.get("/wishlist")
+    assert '<option value="added_at" selected>' in response.text
+
+
+def test_wishlist_htmx_request_returns_fragment_not_full_page(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/movies", data={"tmdb_id": 693134})
+
+    response = client.get("/wishlist?sort=title", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert "<!DOCTYPE html>" not in response.text
+    assert "Dune: Part Two" in response.text
+
+
+def test_wishlist_page_sorts_by_title(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 1, "title": "Zebra", "release_date": "2020-01-01"}))
+    client.post("/movies", json={"tmdb_id": 1})
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 2, "title": "Apple", "release_date": "2020-01-01"}))
+    client.post("/movies", json={"tmdb_id": 2})
+
+    response = client.get("/wishlist?sort=title")
+    assert response.text.index("Apple") < response.text.index("Zebra")
 
 
 def test_wishlist_page_renders(client: TestClient):
@@ -68,21 +149,24 @@ def test_settings_page_shows_current_values(client: TestClient):
     response = client.get("/settings")
     assert '<option value="INFO" selected>' in response.text
     assert 'name="scheduler_interval_minutes" value="60"' in response.text
+    assert 'name="asset_dir" value="./assets"' in response.text
 
 
-def test_ui_settings_updates_and_rerenders(client: TestClient):
+def test_ui_settings_updates_and_rerenders(client: TestClient, tmp_path):
     # The scheduler isn't started by TestClient (lifespan doesn't run), but
     # update_settings reschedules its job - needs one registered first.
     scheduler.start_scheduler(60)
     try:
         response = client.post(
-            "/ui/settings", data={"log_level": "DEBUG", "scheduler_interval_minutes": 45}
+            "/ui/settings",
+            data={"log_level": "DEBUG", "scheduler_interval_minutes": 45, "asset_dir": str(tmp_path)},
         )
     finally:
         scheduler.shutdown_scheduler()
     assert response.status_code == 200
     assert '<option value="DEBUG" selected>' in response.text
     assert 'name="scheduler_interval_minutes" value="45"' in response.text
+    assert f'name="asset_dir" value="{tmp_path}"' in response.text
 
     # Persisted, not just applied to the in-memory response.
     again = client.get("/settings")
@@ -106,6 +190,18 @@ def test_settings_page_disables_env_locked_field(client: TestClient, monkeypatch
     assert match is not None
     assert "disabled" in match.group(0)
     assert 'value="90"' in match.group(0)
+
+
+def test_settings_page_disables_env_locked_asset_dir(client: TestClient, monkeypatch, tmp_path):
+    from app import services
+
+    monkeypatch.setattr(services, "ASSET_DIR", str(tmp_path))
+
+    response = client.get("/settings")
+    match = re.search(r'<input[^>]*name="asset_dir"[^>]*>', response.text)
+    assert match is not None
+    assert "disabled" in match.group(0)
+    assert f'value="{tmp_path}"' in match.group(0)
 
 
 def test_sidebar_active_link_highlighting(client: TestClient):
@@ -193,7 +289,7 @@ def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient
     client.post("/movies", json={"tmdb_id": 1})
 
     response = client.get("/wishlist")
-    assert '<img class="poster" src="https://image.tmdb.org/t/p/w200/p.jpg"' in response.text
+    assert '<img class="poster" src="/posters/p.jpg"' in response.text
     assert '<div class="poster-placeholder">' not in response.text
 
 
@@ -206,6 +302,55 @@ def test_wishlist_shows_placeholder_when_no_poster_path(client: TestClient, monk
     response = client.get("/wishlist")
     assert '<div class="poster-placeholder">No Poster</div>' in response.text
     assert "<img" not in response.text
+
+
+def test_get_poster_serves_cached_image(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    (tmp_path / "cached.jpg").write_bytes(b"cached-bytes")
+
+    response = client.get("/posters/cached.jpg")
+
+    assert response.status_code == 200
+    assert response.content == b"cached-bytes"
+
+
+def test_get_poster_fetches_from_tmdb_when_not_cached(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    monkeypatch.setattr(posters.httpx, "get", lambda *a, **k: FakeTmdbImageResponse(200, b"fresh-bytes"))
+
+    response = client.get("/posters/fresh.jpg")
+
+    assert response.status_code == 200
+    assert response.content == b"fresh-bytes"
+    assert (tmp_path / "fresh.jpg").read_bytes() == b"fresh-bytes"
+
+
+def test_get_poster_returns_404_when_tmdb_unreachable_and_not_cached(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(posters.httpx, "get", raise_connect_error)
+
+    response = client.get("/posters/unreachable.jpg")
+
+    assert response.status_code == 404
+
+
+def test_wishlist_page_still_200s_when_tmdb_unreachable(client: TestClient, monkeypatch):
+    """TODO 27: TMDB must never be a hard dependency for loading the
+    wishlist page itself - rendering never calls TMDB at all (posters are
+    fetched lazily by the browser hitting /posters, not during page render)."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(tmdb.httpx, "get", raise_connect_error)
+
+    response = client.get("/wishlist")
+    assert response.status_code == 200
 
 
 def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
@@ -265,11 +410,15 @@ def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: T
     """The Wishlist page's own Remove button previously relied on hx-target="#wishlist"
     to re-render the list. It's switched to the same this/none + out-of-band
     pattern as the search-result buttons, for consistency and so the fix
-    above doesn't leave two different targeting strategies in the codebase."""
+    above doesn't leave two different targeting strategies in the codebase.
+    (The sort dropdown legitimately does hx-target="#wishlist" - it lives on
+    this same page, unlike the Add/Remove buttons which are reused elsewhere.)"""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
     client.post("/ui/movies", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist")
-    assert 'hx-target="#wishlist"' not in response.text
-    assert 'hx-target="this"' in response.text
+    match = re.search(r'<button[^>]*>Remove</button>', response.text)
+    assert match is not None
+    assert 'hx-target="#wishlist"' not in match.group(0)
+    assert 'hx-target="this"' in match.group(0)

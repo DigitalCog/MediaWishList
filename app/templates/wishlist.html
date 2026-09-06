@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Your Wishlist</h1>
+<div class="sort-control">
+    <label for="sort">Sort by</label>
+    <select id="sort" name="sort" hx-get="/wishlist" hx-target="#wishlist" hx-swap="innerHTML" hx-push-url="true">
+        <option value="added_at"{% if sort == "added_at" %} selected{% endif %}>Newest added</option>
+        <option value="title"{% if sort == "title" %} selected{% endif %}>Title</option>
+        <option value="year"{% if sort == "year" %} selected{% endif %}>Year</option>
+        <option value="rating"{% if sort == "rating" %} selected{% endif %}>Rating</option>
+    </select>
+</div>
 <ul id="wishlist" class="poster-grid">
     {% include "_movie_list.html" %}
 </ul>

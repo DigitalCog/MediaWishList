@@ -13,5 +13,10 @@
         <input type="number" id="scheduler_interval_minutes" name="scheduler_interval_minutes" value="{{ settings.scheduler_interval_minutes }}" min="1"{% if scheduler_interval_locked %} disabled{% endif %}>
         {% if scheduler_interval_locked %}<p class="muted">Set via the SCHEDULER_INTERVAL_MINUTES environment variable.</p>{% endif %}
     </div>
+    <div class="field">
+        <label for="asset_dir">Poster cache directory</label>
+        <input type="text" id="asset_dir" name="asset_dir" value="{{ settings.asset_dir }}"{% if asset_dir_locked %} disabled{% endif %}>
+        {% if asset_dir_locked %}<p class="muted">Set via the ASSET_DIR environment variable.</p>{% endif %}
+    </div>
     <button type="submit" class="add-btn">Save</button>
 </form>
