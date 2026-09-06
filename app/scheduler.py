@@ -1,21 +1,31 @@
 """
 Background scheduler for periodic jobs: a heartbeat proving the scheduler
-runs on schedule inside the container, and check_library, which re-checks
-each wishlisted movie against whatever Plex/Jellyfin clients are configured
-(app.library.get_configured_clients) and updates Movie.in_library. Jobs open
-their own Session(engine) rather than reusing the per-request get_session
-FastAPI dependency, since they run outside any request.
+runs on schedule inside the container, check_library, which re-checks each
+wishlisted movie against whatever Plex/Jellyfin clients are configured
+(app.library.get_configured_clients) and updates Movie.in_library, and
+backup_database (TODO 24), a timestamped copy of the SQLite file - cheap
+insurance for a self-hosted single-file database. Jobs open their own
+Session(engine) rather than reusing the per-request get_session FastAPI
+dependency, since they run outside any request.
 """
 import logging
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session
 
-from app import library, services
+from app import database, library, services
 from app.database import engine
 
 logger = logging.getLogger(__name__)
+
+# How many backup_database runs to keep - not user-configurable (TODO 25
+# covers per-job settings more generally); a reasonable default for a
+# fixed-cadence job the user isn't expected to tune.
+BACKUP_RETENTION = 7
 
 scheduler = BackgroundScheduler()
 
@@ -45,6 +55,23 @@ def _check_library(session: Session | None = None) -> None:
             session.close()
 
 
+def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None = None) -> Path:
+    """Copies the live SQLite file to database.BACKUP_DIR with a timestamped
+    name, then deletes all but the `retention` most recent backups so this
+    doesn't grow unbounded. shutil.copy2 isn't transactionally safe against a
+    write mid-copy, but that's an acceptable risk for a "cheap insurance"
+    feature (TODO 24) rather than a guaranteed-consistent backup strategy."""
+    db_path = database.DATA_DIR / database.DB_FILENAME
+    timestamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%S%f")
+    backup_path = database.BACKUP_DIR / f"{database.DB_FILENAME}.{timestamp}.bak"
+    shutil.copy2(db_path, backup_path)
+
+    backups = sorted(database.BACKUP_DIR.glob(f"{database.DB_FILENAME}.*.bak"), key=lambda p: p.name)
+    for stale in backups[:-retention]:
+        stale.unlink()
+    return backup_path
+
+
 def start_scheduler(interval_minutes: int) -> None:
     scheduler.add_job(
         _heartbeat,
@@ -56,6 +83,14 @@ def start_scheduler(interval_minutes: int) -> None:
         _check_library,
         trigger=IntervalTrigger(minutes=interval_minutes),
         id="check_library",
+        replace_existing=True,
+    )
+    # Fixed daily cadence, deliberately not tied to interval_minutes - backing
+    # up a SQLite file that often (default 60 min) would be excessive.
+    scheduler.add_job(
+        _backup_database,
+        trigger=IntervalTrigger(hours=24),
+        id="backup_database",
         replace_existing=True,
     )
     scheduler.start()

@@ -3,9 +3,6 @@ Database engine and session handling.
 
 Uses SQLite via SQLModel. The database file lives under /config so it can be
 mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
-
-TODO 24: add a scheduled backup (e.g. a timestamped copy of the SQLite
-file) — cheap insurance for a self-hosted single-file database.
 """
 import os
 from pathlib import Path
@@ -21,6 +18,12 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 # DATA_DIR, this is Docker/infra plumbing rather than a typical .env setting.
 DB_FILENAME = os.getenv("DB_FILENAME", "movies.db")
 DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
+
+# TODO 24: scheduled backups (app.scheduler._backup_database) land here,
+# under the same persistent volume as the DB itself rather than ASSET_DIR -
+# unlike posters, a backup is exactly the data worth protecting.
+BACKUP_DIR = DATA_DIR / "backups"
+BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 # check_same_thread=False is required for SQLite when used with FastAPI's
 # threaded request handling.
