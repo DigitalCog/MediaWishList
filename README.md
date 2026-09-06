@@ -1,5 +1,5 @@
 # MoviesWishList
-A plex and jellyfin movie manager for wishlisting movies
+A Plex and Jellyfin movie manager for wishlisting movies
 
 ## Configuration
 
@@ -25,8 +25,9 @@ anything yet, since neither client is built.
 docker compose up --build
 ```
 
-Serves the API at http://localhost:8000, with the SQLite database persisted
-to `./config`.
+Serves the app at http://localhost:8000 (the Wishlist page, plus Search and
+Settings) and its JSON API (documented at `/docs`), with the SQLite database
+persisted to `./config`.
 
 **Docker, without Compose:**
 
