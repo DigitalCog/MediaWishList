@@ -129,4 +129,5 @@ def update_settings(session: Session, *, log_level: str, scheduler_interval_minu
 
     set_log_level(log_level)
     scheduler.reschedule_heartbeat(scheduler_interval_minutes)
+    scheduler.reschedule_library_check(scheduler_interval_minutes)
     return settings

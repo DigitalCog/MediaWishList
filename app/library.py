@@ -20,3 +20,11 @@ def check_in_library(
 ) -> bool:
     """True if any configured library client reports the movie present."""
     return any(client.has_movie(tmdb_id=tmdb_id, title=title, year=year) for client in clients)
+
+
+def get_configured_clients() -> list[LibraryClient]:
+    """Builds the list of LibraryClients from whichever media servers are
+    configured (app.config.PLEX_URL/PLEX_TOKEN, JELLYFIN_URL/JELLYFIN_API_KEY).
+    Always empty for now - TODO 38 (Plex) and TODO 41 (Jellyfin) will add
+    their client classes and construct them here once they exist."""
+    return []

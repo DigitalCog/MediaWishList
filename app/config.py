@@ -11,6 +11,13 @@ load_dotenv()
 
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 
+# All four fully optional - None if unset. Each media server is independent;
+# the app works fine with neither, either, or both configured.
+PLEX_URL = os.getenv("PLEX_URL")
+PLEX_TOKEN = os.getenv("PLEX_TOKEN")
+JELLYFIN_URL = os.getenv("JELLYFIN_URL")
+JELLYFIN_API_KEY = os.getenv("JELLYFIN_API_KEY")
+
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_SCHEDULER_INTERVAL_MINUTES = 60
 
