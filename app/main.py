@@ -3,27 +3,22 @@ Movie Wishlist - main FastAPI application entry point.
 
 TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
-confirmed-in-library per entry). Broken into sub-TODOs 36-41 below.
-TODO 37: Plex config — PLEX_URL/PLEX_TOKEN env vars, optional, same pattern
-as TMDB_API_KEY.
-TODO 38: Plex client implementing app.library.LibraryClient (has_movie).
-Match on TMDB ID first (Plex's Guid entries, formatted "tmdb://<id>"),
-falling back to title/year. Verify exact Plex API endpoints/response
-shapes against current docs during implementation. Testable against a
-real local Plex server today. Depends on TODO 37.
-TODO 39: wire a scheduled job (app/scheduler.py) that checks each
-wishlisted movie against the configured LibraryClients (app.library.
-check_in_library) and updates Movie.in_library when it changes. Generic
-infra, not Plex-specific - built alongside TODO 38 since that's the first
-real client to test it against, but TODO 41's Jellyfin client plugs into
-this same job for free once it exists. Depends on TODO 38.
-TODO 40: Jellyfin config — JELLYFIN_URL/JELLYFIN_API_KEY env vars, same
-pattern as TODO 37.
+confirmed-in-library per entry). Broken into sub-TODOs 36, 38, 41 below.
+The scheduled library check (app/scheduler.py's check_library job) already
+runs every cycle via app.library.get_configured_clients/check_in_library -
+it's just a no-op until a real client exists to configure.
+TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
+constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
+when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
+"tmdb://<id>"), falling back to title/year. Verify exact Plex API
+endpoints/response shapes against current docs during implementation.
+Testable against a real local Plex server today.
 TODO 41: Jellyfin client implementing the same app.library.LibraryClient
-interface as TODO 38, matching via each item's ProviderIds.Tmdb. Lower
-priority — no Jellyfin server available yet to verify against; likely
-mock-only tests until one exists. Depends on TODO 40; reuses TODO 39's
-scheduler job rather than needing its own wiring.
+interface as TODO 38, constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
+matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
+server available yet to verify against; likely mock-only tests until one
+exists. Plugs into the existing check_library job automatically, same as
+TODO 38 - no separate wiring needed.
 TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
 app/web.py's templates.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection

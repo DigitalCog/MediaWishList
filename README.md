@@ -13,6 +13,10 @@ app's Settings page. Only set them in `.env` if you want to pin a value via
 docker-compose/environment instead — when set, that always wins over the
 Settings page and locks the corresponding field there.
 
+`PLEX_URL`/`PLEX_TOKEN` and `JELLYFIN_URL`/`JELLYFIN_API_KEY` are reserved
+for the upcoming Plex/Jellyfin library checks — setting them doesn't do
+anything yet, since neither client is built.
+
 ## Running
 
 **Docker Compose (recommended):**

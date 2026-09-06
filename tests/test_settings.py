@@ -56,6 +56,7 @@ def test_update_settings_persists_and_applies(session):
     assert settings.scheduler_interval_minutes == 45
     assert logging.getLogger().level == logging.DEBUG
     assert scheduler.scheduler.get_job("heartbeat").trigger.interval.total_seconds() == 45 * 60
+    assert scheduler.scheduler.get_job("check_library").trigger.interval.total_seconds() == 45 * 60
 
 
 def test_update_settings_rejects_invalid_log_level(session):
