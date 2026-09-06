@@ -58,6 +58,21 @@ pytest
 Tests run against an in-memory database and never touch TMDB or your real
 wishlist data.
 
+## Database migrations
+
+Schema changes are managed by [Alembic](https://alembic.sqlalchemy.org/)
+(`migrations/`) and applied automatically on every startup - no manual step
+needed for Docker/Unraid deployments. If you change a model in
+`app/models.py`, generate the migration against your local dev DB and
+commit the result:
+
+```
+alembic revision --autogenerate -m "describe the change"
+```
+
+Check the generated script under `migrations/versions/` before committing -
+autogenerate is a starting point, not a guarantee.
+
 ## Unraid
 
 A Community Applications template lives at
