@@ -7,6 +7,14 @@ backup_database (TODO 24), a timestamped copy of the SQLite file - cheap
 insurance for a self-hosted single-file database. Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
+
+TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
+Similar in shape to _backup_database: list the files under
+posters.POSTER_DIR, compare against the current set of Movie.poster_path
+values in the DB, and delete any cached file no longer referenced by a
+wishlist entry. Needs its own cadence decision (daily alongside the
+backup job, or tied to scheduler_interval_minutes) and should log what it
+removes for visibility.
 """
 import logging
 import shutil

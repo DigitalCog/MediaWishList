@@ -20,9 +20,9 @@ but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
-jobs (the SQLite backup, TODO 24, and Plex/Jellyfin checks, TODO 38/41)
-once those jobs exist, alongside the check-interval control that already
-exists there.
+jobs, alongside the check-interval control that already exists there. The
+SQLite backup job (TODO 24) already exists and is toggleable today;
+Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
 """
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request

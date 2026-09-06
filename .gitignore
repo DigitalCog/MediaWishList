@@ -6,3 +6,4 @@ data/
 config/
 assets/
 .env
+.vscode/
