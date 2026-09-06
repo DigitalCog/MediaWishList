@@ -9,6 +9,14 @@ separate from DATA_DIR (the SQLite DB's location) - e.g. on Unraid, the
 DB stays on the appdata share while posters can point at a different
 share entirely, since they're just a disposable image cache rather than
 data worth protecting the same way as the wishlist DB.
+
+TODO 44: orphaned poster cleanup. app.services.delete_movie never removes
+the deleted movie's cached poster file - ASSET_DIR/posters grows
+unboundedly over a long-running instance's life since nothing ever prunes
+it. Needs either an on-delete cleanup (checking no other wishlist entry
+shares the same poster_path first) or a periodic sweep comparing cached
+files against current Movie.poster_path values, similar in spirit to
+TODO 24's backup retention.
 """
 import logging
 from pathlib import Path

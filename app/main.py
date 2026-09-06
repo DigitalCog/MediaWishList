@@ -7,6 +7,8 @@ confirmed-in-library per entry). Broken into sub-TODOs 36, 38, 41 below.
 The scheduled library check (app/scheduler.py's check_library job) already
 runs every cycle via app.library.get_configured_clients/check_in_library -
 it's just a no-op until a real client exists to configure.
+TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
+app/web.py's templates.
 TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
 constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
 when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
@@ -19,8 +21,6 @@ matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
 exists. Plugs into the existing check_library job automatically, same as
 TODO 38 - no separate wiring needed.
-TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
-app/web.py's templates.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
