@@ -14,8 +14,17 @@ from app.schemas import MovieCreate
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
-def list_movies(session: Session) -> list[Movie]:
-    return session.exec(select(Movie).order_by(Movie.added_at.desc())).all()
+SORT_OPTIONS = {
+    "added_at": Movie.added_at.desc(),
+    "title": Movie.title.asc(),
+    "year": Movie.year.desc(),
+    "rating": Movie.vote_average.desc(),
+}
+
+
+def list_movies(session: Session, sort: str = "added_at") -> list[Movie]:
+    order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
+    return session.exec(select(Movie).order_by(order_by)).all()
 
 
 def get_movie(movie_id: int, session: Session) -> Movie:
@@ -33,6 +42,7 @@ def _movie_fields_from_tmdb(details: dict) -> dict:
         "year": int(release_date[:4]) if release_date else None,
         "poster_path": details.get("poster_path"),
         "overview": details.get("overview"),
+        "vote_average": details.get("vote_average"),
     }
 
 

@@ -30,8 +30,10 @@ wishlist membership.
 TODO 21 (optional/nice-to-have, not core): notify (e.g. webhook to
 ntfy/Discord) when a wishlisted movie is detected in the Plex/Jellyfin
 library once TODO 3 exists, instead of requiring a manual check.
-TODO 23: add sorting for the wishlist (title, year, rating) and/or a
-manual priority order, instead of the current fixed newest-added-first.
+TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
+by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
+and the Sort dropdown on the Wishlist page) - needs a persisted order
+column plus reordering UI, materially bigger than the dropdown sorts.
 TODO 30: user accounts / auth integration. The wishlist stays a single
 shared list per instance (not per-user data) — auth is a login gate
 controlling who can view/edit that one shared list, not multi-tenancy.

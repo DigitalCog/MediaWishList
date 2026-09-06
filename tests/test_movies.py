@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app import tmdb
+from app import services, tmdb
 from app.models import Movie
 
 
@@ -16,13 +16,21 @@ class FakeResponse:
         pass
 
 
-def _add_movie(client: TestClient, monkeypatch, *, tmdb_id: int, title: str, year: int | None = None):
+def _add_movie(
+    client: TestClient,
+    monkeypatch,
+    *,
+    tmdb_id: int,
+    title: str,
+    year: int | None = None,
+    vote_average: float | None = None,
+):
     """Creates a movie via the JSON API's tmdb_id path, standing in for
     fixture data in tests that aren't themselves about TMDB response
     mapping (that's covered by tests/test_tmdb.py)."""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     release_date = f"{year}-01-01" if year else ""
-    details = {"id": tmdb_id, "title": title, "release_date": release_date}
+    details = {"id": tmdb_id, "title": title, "release_date": release_date, "vote_average": vote_average}
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
     return client.post("/movies", json={"tmdb_id": tmdb_id})
 
@@ -81,6 +89,38 @@ def test_list_movies_returns_newest_first(client: TestClient, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=2, title="Second")
 
     titles = [movie["title"] for movie in client.get("/movies").json()]
+    assert titles == ["Second", "First"]
+
+
+def test_list_movies_sort_by_title(client: TestClient, session, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="Zebra")
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Apple")
+
+    titles = [m.title for m in services.list_movies(session, sort="title")]
+    assert titles == ["Apple", "Zebra"]
+
+
+def test_list_movies_sort_by_year(client: TestClient, session, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="Older", year=2001)
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Newer", year=2020)
+
+    titles = [m.title for m in services.list_movies(session, sort="year")]
+    assert titles == ["Newer", "Older"]
+
+
+def test_list_movies_sort_by_rating(client: TestClient, session, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="Mediocre", vote_average=5.0)
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Great", vote_average=9.0)
+
+    titles = [m.title for m in services.list_movies(session, sort="rating")]
+    assert titles == ["Great", "Mediocre"]
+
+
+def test_list_movies_unrecognized_sort_falls_back_to_newest_first(client: TestClient, session, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="First")
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Second")
+
+    titles = [m.title for m in services.list_movies(session, sort="not-a-real-sort")]
     assert titles == ["Second", "First"]
 
 

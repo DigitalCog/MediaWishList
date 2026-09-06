@@ -15,6 +15,7 @@ class Movie(SQLModel, table=True):
     tmdb_id: int | None = None
     poster_path: str | None = None
     overview: str | None = None
+    vote_average: float | None = None
     owned: bool = False
     # Automatic - set by a future Plex/Jellyfin library check (TODO 38/41),
     # never toggled directly. Always False until those checks exist.

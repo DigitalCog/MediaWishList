@@ -84,10 +84,14 @@ def get_poster(poster_path: str):
 
 
 @router.get("/wishlist")
-def wishlist_page(request: Request, session: Session = Depends(get_session)):
-    movies = services.list_movies(session)
+def wishlist_page(request: Request, sort: str = "added_at", session: Session = Depends(get_session)):
+    movies = services.list_movies(session, sort=sort)
+    if request.headers.get("HX-Request") == "true":
+        # The sort dropdown re-requests this same URL via htmx, targeting
+        # #wishlist - just the fragment, not the full page around it.
+        return HTMLResponse(templates.get_template("_movie_list.html").render(movies=movies))
     return templates.TemplateResponse(
-        request=request, name="wishlist.html", context={"movies": movies, "active": "wishlist"}
+        request=request, name="wishlist.html", context={"movies": movies, "active": "wishlist", "sort": sort}
     )
 
 
