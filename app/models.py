@@ -16,7 +16,7 @@ class Movie(SQLModel, table=True):
     poster_path: str | None = None
     overview: str | None = None
     owned: bool = False
-    # Automatic - set by a future Plex/Jellyfin library check (TODO 34/35),
+    # Automatic - set by a future Plex/Jellyfin library check (TODO 38/41),
     # never toggled directly. Always False until those checks exist.
     in_library: bool = False
     added_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
