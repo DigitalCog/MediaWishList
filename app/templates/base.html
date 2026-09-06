@@ -103,6 +103,14 @@
             font-weight: 600;
         }
 
+        .nav-link-secondary {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border);
+            color: var(--muted);
+            font-weight: 500;
+        }
+
         .main {
             flex: 1;
             min-width: 0;
@@ -275,6 +283,7 @@
             <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/wishlist">Wishlist</a>
             <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search">Search</a>
             <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings">Settings</a>
+            <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
         </nav>
         <div class="main">
             <main>
