@@ -59,6 +59,16 @@ def create_movie(movie: MovieCreate, session: Session) -> Movie:
     return db_movie
 
 
+def get_watch_providers(movie_id: int, session: Session) -> dict:
+    """On-demand only - never called from a wishlist page load, since it's a
+    live per-movie TMDB call and would break the local-first principle
+    posters.py established (TODO 27/29)."""
+    movie = get_movie(movie_id, session)
+    if movie.tmdb_id is None:
+        return {}
+    return tmdb.get_watch_providers(movie.tmdb_id)
+
+
 def resync_movie(movie_id: int, session: Session) -> Movie:
     """Re-fetches a TMDB-linked entry's title/year/poster/overview from TMDB
     via its stored tmdb_id, pulling in any TMDB-side correction."""

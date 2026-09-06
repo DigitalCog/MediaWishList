@@ -111,6 +111,13 @@ def resync_movie(movie_id: int, session: Session = Depends(get_session)):
     return services.resync_movie(movie_id, session)
 
 
+@app.get("/movies/{movie_id}/watch-providers")
+def get_watch_providers(movie_id: int, session: Session = Depends(get_session)):
+    """On-demand US-region where-to-watch lookup (TODO 20). Not part of the
+    wishlist listing itself - see app.services.get_watch_providers."""
+    return services.get_watch_providers(movie_id, session)
+
+
 @app.patch("/movies/{movie_id}/owned", response_model=Movie)
 def set_owned(movie_id: int, body: MovieOwnedUpdate, session: Session = Depends(get_session)):
     """Manually flags whether a wishlisted movie has been bought, independent

@@ -158,6 +158,17 @@ def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_sessio
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
 
+@router.get("/ui/movies/{movie_id}/watch-providers")
+def ui_watch_providers(movie_id: int, session: Session = Depends(get_session)):
+    """Lazily loaded on click (see the "Where to watch?" button in
+    _movie_list.html) rather than on every wishlist page load - a live TMDB
+    call per movie would violate the local-first principle posters.py
+    established (TODO 27/29)."""
+    providers = services.get_watch_providers(movie_id, session)
+    html = templates.get_template("_watch_providers.html").render(providers=providers)
+    return HTMLResponse(html)
+
+
 @router.post("/ui/movies/{movie_id}/owned")
 def ui_set_owned(movie_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
     services.set_owned(movie_id, owned, session)

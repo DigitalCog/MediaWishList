@@ -2,9 +2,6 @@
 Thin client for the TMDB (The Movie Database) API, used to look up canonical
 movie metadata (title, release year, poster, overview) by search or by id.
 
-TODO 20: add a "where to watch" check via TMDB's /movie/{id}/watch/providers
-endpoint, so a wishlisted movie can show whether it's already streaming
-somewhere before deciding to acquire it.
 """
 import logging
 
@@ -49,3 +46,10 @@ def search_movies(query: str) -> list[dict]:
 def get_movie(tmdb_id: int) -> dict:
     """Fetch full details for a single TMDB movie id."""
     return _get(f"/movie/{tmdb_id}")
+
+
+def get_watch_providers(tmdb_id: int) -> dict:
+    """Fetch where-to-watch info for a single TMDB movie id, US region only
+    (this app has no region setting anywhere yet). Returns a dict with
+    "flatrate"/"rent"/"buy" provider lists, or {} if unavailable in the US."""
+    return _get(f"/movie/{tmdb_id}/watch/providers").get("results", {}).get("US", {})
