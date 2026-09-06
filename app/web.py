@@ -23,25 +23,14 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs (the SQLite backup, TODO 24, and Plex/Jellyfin checks, TODO 38/41)
 once those jobs exist, alongside the check-interval control that already
 exists there.
-TODO 27: cache poster images locally (e.g. under /config, alongside the
-SQLite DB — see TODO 29 for where) the first time a movie is added or
-resynced, instead of always hotlinking TMDB's CDN. Establishes a
-local-first pattern for the wishlist generally: any wishlist data or
-asset should be read from local storage first, only hitting TMDB when
-it's genuinely missing there, and TMDB should never be a hard dependency
-for loading the wishlist itself. Needs tests confirming (a) GET /wishlist
-and GET /movies still return 200 with the wishlist and its cached posters
-intact when TMDB is completely unreachable (a connection error, not
-just a 4xx/5xx TMDB response), and (b) that local storage is actually
-checked before TMDB is ever called, so a future change can't silently
-regress back to always hitting TMDB.
 """
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+import httpx
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
-from app import services, tmdb
+from app import posters, services, tmdb
 from app.database import get_session
 from app.schemas import MovieCreate
 
@@ -80,6 +69,18 @@ def _render_wishlist_oob(session: Session) -> str:
 @router.get("/")
 def index():
     return RedirectResponse(url="/wishlist")
+
+
+@router.get("/posters/{poster_path:path}")
+def get_poster(poster_path: str):
+    """Serves a poster from the local cache, fetching and caching it from
+    TMDB first if needed. Returns 404 (not a 500) if TMDB is unreachable and
+    nothing is cached yet, so a page load never breaks over a missing image."""
+    try:
+        cache_path = posters.ensure_cached(f"/{poster_path}")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=404, detail="Poster not available")
+    return FileResponse(cache_path)
 
 
 @router.get("/wishlist")

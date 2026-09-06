@@ -1,7 +1,7 @@
 {% for movie in movies %}
 <li class="poster-card">
     {% if movie.poster_path %}
-    <img class="poster" src="https://image.tmdb.org/t/p/w200{{ movie.poster_path }}" alt="">
+    <img class="poster" src="/posters{{ movie.poster_path }}" alt="">
     {% else %}
     <div class="poster-placeholder">{{ movie.title }}</div>
     {% endif %}

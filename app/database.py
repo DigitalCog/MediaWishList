@@ -6,10 +6,6 @@ mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/co
 
 TODO 24: add a scheduled backup (e.g. a timestamped copy of the SQLite
 file) — cheap insurance for a self-hosted single-file database.
-TODO 29: store any locally-cached assets (e.g. TODO 27's poster cache)
-under this same persistent-volume location (DATA_DIR / /config), not
-inside the application's own code/build tree — keeps repeated Docker
-builds from bloating the image with accumulated cached data.
 """
 import os
 from pathlib import Path
@@ -25,6 +21,12 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 # DATA_DIR, this is Docker/infra plumbing rather than a typical .env setting.
 DB_FILENAME = os.getenv("DB_FILENAME", "movies.db")
 DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
+
+# Cached assets (e.g. app.posters' poster cache) live under this same
+# persistent volume, not the application's own code/build tree, so repeated
+# Docker builds don't bloat the image with accumulated data.
+POSTER_DIR = DATA_DIR / "posters"
+POSTER_DIR.mkdir(parents=True, exist_ok=True)
 
 # check_same_thread=False is required for SQLite when used with FastAPI's
 # threaded request handling.

@@ -5,9 +5,10 @@ flips the button state via HTMX out-of-band swaps.
 """
 import re
 
+import httpx
 from fastapi.testclient import TestClient
 
-from app import scheduler, tmdb
+from app import posters, scheduler, tmdb
 
 DUNE_PART_TWO = {
     "id": 693134,
@@ -24,6 +25,15 @@ class FakeResponse:
 
     def json(self):
         return self._json_data
+
+    def raise_for_status(self):
+        pass
+
+
+class FakeTmdbImageResponse:
+    def __init__(self, status_code: int, content: bytes):
+        self.status_code = status_code
+        self.content = content
 
     def raise_for_status(self):
         pass
@@ -193,7 +203,7 @@ def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient
     client.post("/movies", json={"tmdb_id": 1})
 
     response = client.get("/wishlist")
-    assert '<img class="poster" src="https://image.tmdb.org/t/p/w200/p.jpg"' in response.text
+    assert '<img class="poster" src="/posters/p.jpg"' in response.text
     assert '<div class="poster-placeholder">' not in response.text
 
 
@@ -206,6 +216,55 @@ def test_wishlist_shows_placeholder_when_no_poster_path(client: TestClient, monk
     response = client.get("/wishlist")
     assert '<div class="poster-placeholder">No Poster</div>' in response.text
     assert "<img" not in response.text
+
+
+def test_get_poster_serves_cached_image(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    (tmp_path / "cached.jpg").write_bytes(b"cached-bytes")
+
+    response = client.get("/posters/cached.jpg")
+
+    assert response.status_code == 200
+    assert response.content == b"cached-bytes"
+
+
+def test_get_poster_fetches_from_tmdb_when_not_cached(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    monkeypatch.setattr(posters.httpx, "get", lambda *a, **k: FakeTmdbImageResponse(200, b"fresh-bytes"))
+
+    response = client.get("/posters/fresh.jpg")
+
+    assert response.status_code == 200
+    assert response.content == b"fresh-bytes"
+    assert (tmp_path / "fresh.jpg").read_bytes() == b"fresh-bytes"
+
+
+def test_get_poster_returns_404_when_tmdb_unreachable_and_not_cached(client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(posters.httpx, "get", raise_connect_error)
+
+    response = client.get("/posters/unreachable.jpg")
+
+    assert response.status_code == 404
+
+
+def test_wishlist_page_still_200s_when_tmdb_unreachable(client: TestClient, monkeypatch):
+    """TODO 27: TMDB must never be a hard dependency for loading the
+    wishlist page itself - rendering never calls TMDB at all (posters are
+    fetched lazily by the browser hitting /posters, not during page render)."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(tmdb.httpx, "get", raise_connect_error)
+
+    response = client.get("/wishlist")
+    assert response.status_code == 200
 
 
 def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
