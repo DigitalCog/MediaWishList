@@ -3,6 +3,14 @@ Database engine and session handling.
 
 Uses SQLite via SQLModel. The database file lives under /config so it can be
 mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
+
+TODO 43: real schema migrations (e.g. Alembic). init_db only calls
+SQLModel.metadata.create_all, which creates missing tables but never alters
+an existing one - adding a column to Movie/Settings (e.g. TODO 23's
+vote_average, or asset_dir) leaves an existing deployment's DB stale and
+startup fails with "no such column" until the file is deleted/recreated.
+Fine for local dev (delete the DB file) but a real problem for anyone with
+actual wishlist data once this ships past just this repo's own contributors.
 """
 import os
 from pathlib import Path
