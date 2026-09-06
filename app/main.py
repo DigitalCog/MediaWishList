@@ -38,13 +38,19 @@ TODO 30: user accounts / auth integration. The wishlist stays a single
 shared list per instance (not per-user data) — auth is a login gate
 controlling who can view/edit that one shared list, not multi-tenancy.
 Auth provider/method still undecided; placeholder until scoped out.
+TODO 42: toggleable wishlist filter to exclude owned entries. A movie can be
+in any of four states independent of each other: wishlisted only, owned
+physically but not in Plex/Jellyfin, in Plex/Jellyfin but no physical copy,
+or both — Movie.owned and Movie.in_library are separate booleans (see TODO
+3/36/38/41) so the filter needs its own toggle rather than assuming
+owned == in_library.
 """
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from sqlmodel import Session
 
-from app import services, tmdb
+from app import posters, services, tmdb
 from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
 from app.models import Movie
@@ -61,6 +67,7 @@ async def lifespan(app: FastAPI):
     with Session(engine) as session:
         settings = services.get_settings(session)
     set_log_level(settings.log_level)
+    posters.set_asset_dir(settings.asset_dir)
     start_scheduler(settings.scheduler_interval_minutes)
     yield
     shutdown_scheduler()

@@ -20,6 +20,7 @@ JELLYFIN_API_KEY = os.getenv("JELLYFIN_API_KEY")
 
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_SCHEDULER_INTERVAL_MINUTES = 60
+DEFAULT_ASSET_DIR = "./assets"
 
 # None means "not explicitly set" - distinct from a default value, so
 # app.services.get_settings can tell an env-configured value (which should
@@ -28,3 +29,4 @@ DEFAULT_SCHEDULER_INTERVAL_MINUTES = 60
 LOG_LEVEL = os.getenv("LOG_LEVEL")
 _raw_interval = os.getenv("SCHEDULER_INTERVAL_MINUTES")
 SCHEDULER_INTERVAL_MINUTES = int(_raw_interval) if _raw_interval else None
+ASSET_DIR = os.getenv("ASSET_DIR")

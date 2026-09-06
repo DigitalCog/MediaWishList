@@ -11,18 +11,32 @@ share entirely, since they're just a disposable image cache rather than
 data worth protecting the same way as the wishlist DB.
 """
 import logging
-import os
 from pathlib import Path
 
 import httpx
 
+from app.config import ASSET_DIR as _ASSET_DIR_ENV
+from app.config import DEFAULT_ASSET_DIR
+
 logger = logging.getLogger(__name__)
 
-ASSET_DIR = Path(os.getenv("ASSET_DIR", "./assets"))
+TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w200"
+
+ASSET_DIR = Path(_ASSET_DIR_ENV or DEFAULT_ASSET_DIR)
 POSTER_DIR = ASSET_DIR / "posters"
 POSTER_DIR.mkdir(parents=True, exist_ok=True)
 
-TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w200"
+
+def set_asset_dir(path: str) -> None:
+    """Repoints the poster cache at a new base directory, applied
+    immediately from app.services.update_settings (or at startup from
+    app.main's lifespan). Already-cached posters under the old path are
+    left in place, not moved - they'll just be re-fetched from TMDB under
+    the new path if requested again."""
+    global ASSET_DIR, POSTER_DIR
+    ASSET_DIR = Path(path)
+    POSTER_DIR = ASSET_DIR / "posters"
+    POSTER_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def get_cache_path(poster_path: str) -> Path:

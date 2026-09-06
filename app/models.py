@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel
 
-from app.config import DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
+from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
 
 
 class Movie(SQLModel, table=True):
@@ -31,3 +31,4 @@ class Settings(SQLModel, table=True):
     id: int = Field(default=1, primary_key=True)
     log_level: str = DEFAULT_LOG_LEVEL
     scheduler_interval_minutes: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
+    asset_dir: str = DEFAULT_ASSET_DIR

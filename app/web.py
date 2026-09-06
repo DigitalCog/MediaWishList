@@ -105,6 +105,7 @@ def _settings_context(session: Session) -> dict:
         "settings": services.get_settings(session),
         "log_level_locked": services.LOG_LEVEL is not None,
         "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
+        "asset_dir_locked": services.ASSET_DIR is not None,
     }
 
 
@@ -121,6 +122,7 @@ def settings_page(request: Request, session: Session = Depends(get_session)):
 def ui_update_settings(
     log_level: str | None = Form(None),
     scheduler_interval_minutes: int | None = Form(None),
+    asset_dir: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -130,6 +132,7 @@ def ui_update_settings(
         scheduler_interval_minutes=(
             scheduler_interval_minutes if scheduler_interval_minutes is not None else current.scheduler_interval_minutes
         ),
+        asset_dir=asset_dir if asset_dir is not None else current.asset_dir,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)
