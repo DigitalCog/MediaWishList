@@ -22,12 +22,6 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_FILENAME = os.getenv("DB_FILENAME", "movies.db")
 DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
 
-# Cached assets (e.g. app.posters' poster cache) live under this same
-# persistent volume, not the application's own code/build tree, so repeated
-# Docker builds don't bloat the image with accumulated data.
-POSTER_DIR = DATA_DIR / "posters"
-POSTER_DIR.mkdir(parents=True, exist_ok=True)
-
 # check_same_thread=False is required for SQLite when used with FastAPI's
 # threaded request handling.
 engine = create_engine(DATABASE_URL, echo=False, connect_args={"check_same_thread": False})

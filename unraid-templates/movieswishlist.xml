@@ -23,5 +23,6 @@
   <Requires/>
   <Config Name="WebUI Port" Target="8000" Default="8000" Mode="tcp" Description="Port for the web UI/API" Type="Port" Display="always" Required="true" Mask="false">8000</Config>
   <Config Name="Config Path" Target="/config" Default="/mnt/user/appdata/movieswishlist" Mode="rw" Description="Persistent storage for the SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/movieswishlist</Config>
+  <Config Name="Posters Path" Target="/assets" Default="/mnt/user/movieswishlist-posters" Mode="rw" Description="Storage for cached poster images. Just a disposable image cache (re-downloadable from TMDB), so this can point at any share - it doesn't need to live on the appdata share with the database." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/movieswishlist-posters</Config>
   <Config Name="TMDB API Key" Target="TMDB_API_KEY" Default="" Mode="" Description="API key from https://www.themoviedb.org/settings/api, used to look up movie metadata" Type="Variable" Display="always" Required="true" Mask="true"></Config>
 </Container>

@@ -8,7 +8,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 
 ENV DATA_DIR=/config
-VOLUME ["/config"]
+ENV ASSET_DIR=/assets
+VOLUME ["/config", "/assets"]
 
 EXPOSE 8000
 HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"

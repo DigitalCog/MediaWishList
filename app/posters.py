@@ -3,15 +3,24 @@ Local-first poster image caching (TODO 27). The local cache is always
 checked before ever hitting TMDB, and a fetch's result is cached so it's
 never needed again - TMDB should never be a hard dependency for loading
 the wishlist itself.
+
+TODO 29: cached assets live under their own ASSET_DIR, deliberately
+separate from DATA_DIR (the SQLite DB's location) - e.g. on Unraid, the
+DB stays on the appdata share while posters can point at a different
+share entirely, since they're just a disposable image cache rather than
+data worth protecting the same way as the wishlist DB.
 """
 import logging
+import os
 from pathlib import Path
 
 import httpx
 
-from app.database import POSTER_DIR
-
 logger = logging.getLogger(__name__)
+
+ASSET_DIR = Path(os.getenv("ASSET_DIR", "./assets"))
+POSTER_DIR = ASSET_DIR / "posters"
+POSTER_DIR.mkdir(parents=True, exist_ok=True)
 
 TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w200"
 

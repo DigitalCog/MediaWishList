@@ -27,13 +27,15 @@ docker compose up --build
 
 Serves the app at http://localhost:8000 (the Wishlist page, plus Search and
 Settings) and its JSON API (documented at `/docs`), with the SQLite database
-persisted to `./config`.
+persisted to `./config` and cached poster images to `./assets` — kept
+separate since posters are just a disposable image cache re-downloadable
+from TMDB, not data worth backing up alongside the database.
 
 **Docker, without Compose:**
 
 ```
 docker build -t movieswishlist .
-docker run -p 8000:8000 --env-file .env -v ./config:/config movieswishlist
+docker run -p 8000:8000 --env-file .env -v ./config:/config -v ./assets:/assets movieswishlist
 ```
 
 **Locally, for development:**
@@ -62,8 +64,11 @@ A Community Applications template lives at
 [`unraid-templates/movieswishlist.xml`](unraid-templates/movieswishlist.xml),
 pointing at the image published by `.github/workflows/publish.yml` on every
 push to `main`. It exposes `TMDB_API_KEY` as a required template variable
-(get a key at https://www.themoviedb.org/settings/api), plus the WebUI port
-and a `/config` path for the persistent SQLite database.
+(get a key at https://www.themoviedb.org/settings/api), the WebUI port, a
+`/config` path for the persistent SQLite database, and a separate `/assets`
+path for cached poster images — since posters are a disposable cache rather
+than data worth protecting, that path can point at any share, not
+necessarily the appdata share used for `/config`.
 
 To use it before it's submitted to the public CA feed: in Unraid, go to
 **Docker → Add Container**, switch to template mode, and paste the raw URL
