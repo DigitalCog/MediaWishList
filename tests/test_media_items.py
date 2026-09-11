@@ -176,6 +176,24 @@ def test_get_watch_providers(client: TestClient, monkeypatch):
     assert response.json() == {"flatrate": [{"provider_name": "Netflix"}]}
 
 
+def test_get_watch_providers_for_tv_item(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(
+        tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 1396, "name": "Breaking Bad"})
+    )
+    created = client.post("/media-items", json={"tmdb_id": 1396, "media_type": "tv"}).json()
+
+    monkeypatch.setattr(
+        tmdb.httpx,
+        "get",
+        lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
+    )
+
+    response = client.get(f"/media-items/{created['id']}/watch-providers")
+    assert response.status_code == 200
+    assert response.json() == {"flatrate": [{"provider_name": "Netflix"}]}
+
+
 def test_get_watch_providers_item_without_tmdb_id_returns_empty(client: TestClient, session):
     item = MediaItem(title="No TMDB Link")
     session.add(item)
