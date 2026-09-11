@@ -8,7 +8,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app import tmdb
-from app.models import Movie
+from app.models import WishlistItem
 
 
 class FakeResponse:
@@ -127,7 +127,7 @@ def test_resync_movie_not_found(client: TestClient):
 def test_resync_movie_without_tmdb_id_rejected(client: TestClient, session):
     # Every movie added through the API now requires a tmdb_id, so a
     # tmdb_id-less entry (e.g. legacy data) is inserted directly here.
-    movie = Movie(title="No TMDB Link")
+    movie = WishlistItem(title="No TMDB Link")
     session.add(movie)
     session.commit()
     session.refresh(movie)

@@ -5,7 +5,7 @@ start/shutdown) rather than APScheduler's own timing/clock behavior.
 from datetime import datetime, timedelta, timezone
 
 from app import database, library, scheduler
-from app.models import Movie
+from app.models import WishlistItem
 
 
 def test_start_scheduler_registers_heartbeat_job():
@@ -78,7 +78,7 @@ class FakeLibraryClient:
 
 def test_check_library_is_noop_with_no_configured_clients(session, monkeypatch):
     monkeypatch.setattr(library, "get_configured_clients", lambda: [])
-    movie = Movie(title="Dune", tmdb_id=1)
+    movie = WishlistItem(title="Dune", tmdb_id=1)
     session.add(movie)
     session.commit()
 
@@ -90,7 +90,7 @@ def test_check_library_is_noop_with_no_configured_clients(session, monkeypatch):
 
 def test_check_library_updates_movies_found_in_a_configured_client(session, monkeypatch):
     monkeypatch.setattr(library, "get_configured_clients", lambda: [FakeLibraryClient(has_it=True)])
-    movie = Movie(title="Dune", tmdb_id=1)
+    movie = WishlistItem(title="Dune", tmdb_id=1)
     session.add(movie)
     session.commit()
 
@@ -102,7 +102,7 @@ def test_check_library_updates_movies_found_in_a_configured_client(session, monk
 
 def test_check_library_clears_in_library_when_no_longer_found(session, monkeypatch):
     monkeypatch.setattr(library, "get_configured_clients", lambda: [FakeLibraryClient(has_it=False)])
-    movie = Movie(title="Dune", tmdb_id=1, in_library=True)
+    movie = WishlistItem(title="Dune", tmdb_id=1, in_library=True)
     session.add(movie)
     session.commit()
 

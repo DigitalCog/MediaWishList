@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app import services, tmdb
-from app.models import Movie
+from app.models import WishlistItem
 
 
 class FakeResponse:
@@ -51,14 +51,23 @@ def test_movie_added_at_default_is_timezone_aware():
     """SQLite itself has no timezone-aware datetime type, so this stays a
     round-trip-free unit test of the model's default_factory rather than
     an API-level assertion (the value loses tzinfo once stored/reloaded)."""
-    movie = Movie(title="Dune")
+    movie = WishlistItem(title="Dune")
     assert movie.added_at.tzinfo is not None
+
+
+def test_movie_media_type_defaults_to_movie():
+    assert WishlistItem(title="Dune").media_type == "movie"
 
 
 def test_movie_owned_and_in_library_default_to_false(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
     assert created["owned"] is False
     assert created["in_library"] is False
+
+
+def test_movie_added_via_api_has_media_type_movie(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    assert created["media_type"] == "movie"
 
 
 def test_set_owned_updates_movie(client: TestClient, monkeypatch):
@@ -99,7 +108,7 @@ def test_get_watch_providers(client: TestClient, monkeypatch):
 
 
 def test_get_watch_providers_movie_without_tmdb_id_returns_empty(client: TestClient, session):
-    movie = Movie(title="No TMDB Link")
+    movie = WishlistItem(title="No TMDB Link")
     session.add(movie)
     session.commit()
     session.refresh(movie)

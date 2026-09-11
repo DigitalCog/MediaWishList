@@ -8,27 +8,27 @@ from sqlmodel import Session, select
 from app import posters, scheduler, tmdb
 from app.config import ASSET_DIR, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
-from app.models import Movie, Settings
+from app.models import Settings, WishlistItem
 from app.schemas import MovieCreate
 
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
 SORT_OPTIONS = {
-    "added_at": Movie.added_at.desc(),
-    "title": Movie.title.asc(),
-    "year": Movie.year.desc(),
-    "rating": Movie.vote_average.desc(),
+    "added_at": WishlistItem.added_at.desc(),
+    "title": WishlistItem.title.asc(),
+    "year": WishlistItem.year.desc(),
+    "rating": WishlistItem.vote_average.desc(),
 }
 
 
-def list_movies(session: Session, sort: str = "added_at") -> list[Movie]:
+def list_movies(session: Session, sort: str = "added_at") -> list[WishlistItem]:
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
-    return session.exec(select(Movie).order_by(order_by)).all()
+    return session.exec(select(WishlistItem).order_by(order_by)).all()
 
 
-def get_movie(movie_id: int, session: Session) -> Movie:
-    movie = session.get(Movie, movie_id)
+def get_movie(movie_id: int, session: Session) -> WishlistItem:
+    movie = session.get(WishlistItem, movie_id)
     if movie is None:
         raise HTTPException(status_code=404, detail="Movie not found")
     return movie
@@ -46,12 +46,12 @@ def _movie_fields_from_tmdb(details: dict) -> dict:
     }
 
 
-def create_movie(movie: MovieCreate, session: Session) -> Movie:
-    if session.exec(select(Movie).where(Movie.tmdb_id == movie.tmdb_id)).first():
+def create_movie(movie: MovieCreate, session: Session) -> WishlistItem:
+    if session.exec(select(WishlistItem).where(WishlistItem.tmdb_id == movie.tmdb_id)).first():
         raise HTTPException(status_code=409, detail="This movie is already on your wishlist")
 
     details = tmdb.get_movie(movie.tmdb_id)
-    db_movie = Movie(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
+    db_movie = WishlistItem(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
 
     session.add(db_movie)
     session.commit()
@@ -69,7 +69,7 @@ def get_watch_providers(movie_id: int, session: Session) -> dict:
     return tmdb.get_watch_providers(movie.tmdb_id)
 
 
-def resync_movie(movie_id: int, session: Session) -> Movie:
+def resync_movie(movie_id: int, session: Session) -> WishlistItem:
     """Re-fetches a TMDB-linked entry's title/year/poster/overview from TMDB
     via its stored tmdb_id, pulling in any TMDB-side correction."""
     movie = get_movie(movie_id, session)
@@ -86,7 +86,7 @@ def resync_movie(movie_id: int, session: Session) -> Movie:
     return movie
 
 
-def set_owned(movie_id: int, owned: bool, session: Session) -> Movie:
+def set_owned(movie_id: int, owned: bool, session: Session) -> WishlistItem:
     movie = get_movie(movie_id, session)
     movie.owned = owned
     session.add(movie)

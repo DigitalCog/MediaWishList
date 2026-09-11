@@ -1,5 +1,5 @@
 """
-Movie Wishlist - main FastAPI application entry point.
+Media Wishlist - main FastAPI application entry point.
 
 TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
@@ -7,7 +7,7 @@ confirmed-in-library per entry). Broken into sub-TODOs 36, 38, 41 below.
 The scheduled library check (app/scheduler.py's check_library job) already
 runs every cycle via app.library.get_configured_clients/check_in_library -
 it's just a no-op until a real client exists to configure.
-TODO 36: surface Movie.owned/in_library as badges on wishlist cards in
+TODO 36: surface WishlistItem.owned/in_library as badges on wishlist cards in
 app/web.py's templates.
 TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
 constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
@@ -21,6 +21,12 @@ matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
 exists. Plugs into the existing check_library job automatically, same as
 TODO 38 - no separate wiring needed.
+TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series, once
+TODO 50 lets a WishlistItem actually have media_type="tv". Plex/Jellyfin
+each keep TV libraries in separate sections/views from movies (Plex's
+"show" section type vs "movie"; Jellyfin's TV vs Movies library), so each
+client's library scan needs to look in the right place based on the
+item's media_type rather than assuming movie sections only.
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
@@ -41,7 +47,7 @@ Auth provider/method still undecided; placeholder until scoped out.
 TODO 42: toggleable wishlist filter to exclude owned entries. A movie can be
 in any of four states independent of each other: wishlisted only, owned
 physically but not in Plex/Jellyfin, in Plex/Jellyfin but no physical copy,
-or both — Movie.owned and Movie.in_library are separate booleans (see TODO
+or both — WishlistItem.owned and WishlistItem.in_library are separate booleans (see TODO
 3/36/38/41) so the filter needs its own toggle rather than assuming
 owned == in_library.
 """
@@ -53,7 +59,7 @@ from sqlmodel import Session
 from app import posters, services, tmdb
 from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
-from app.models import Movie
+from app.models import WishlistItem
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.schemas import MovieCreate, MovieOwnedUpdate
 from app.web import router as web_router
@@ -73,7 +79,7 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
 
 
-app = FastAPI(title="Movie Wishlist", lifespan=lifespan)
+app = FastAPI(title="Media Wishlist", lifespan=lifespan)
 app.include_router(web_router)
 
 
@@ -83,7 +89,7 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.get("/movies", response_model=list[Movie])
+@app.get("/movies", response_model=list[WishlistItem])
 def list_movies(session: Session = Depends(get_session)):
     return services.list_movies(session)
 
@@ -94,17 +100,17 @@ def search_tmdb(query: str):
     return tmdb.search_movies(query)
 
 
-@app.post("/movies", response_model=Movie, status_code=201)
+@app.post("/movies", response_model=WishlistItem, status_code=201)
 def add_movie(movie: MovieCreate, session: Session = Depends(get_session)):
     return services.create_movie(movie, session)
 
 
-@app.get("/movies/{movie_id}", response_model=Movie)
+@app.get("/movies/{movie_id}", response_model=WishlistItem)
 def get_movie(movie_id: int, session: Session = Depends(get_session)):
     return services.get_movie(movie_id, session)
 
 
-@app.patch("/movies/{movie_id}", response_model=Movie)
+@app.patch("/movies/{movie_id}", response_model=WishlistItem)
 def resync_movie(movie_id: int, session: Session = Depends(get_session)):
     """Re-fetches this entry's title/year/poster/overview from TMDB via its
     stored tmdb_id. Only applies to TMDB-linked entries."""
@@ -118,7 +124,7 @@ def get_watch_providers(movie_id: int, session: Session = Depends(get_session)):
     return services.get_watch_providers(movie_id, session)
 
 
-@app.patch("/movies/{movie_id}/owned", response_model=Movie)
+@app.patch("/movies/{movie_id}/owned", response_model=WishlistItem)
 def set_owned(movie_id: int, body: MovieOwnedUpdate, session: Session = Depends(get_session)):
     """Manually flags whether a wishlisted movie has been bought, independent
     of in_library (which is only ever set by a future automatic library check)."""

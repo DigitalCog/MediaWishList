@@ -23,6 +23,14 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
+TODO 51: TV series in the Search/Wishlist UI, once TODO 50 (app/tmdb.py)
+adds TMDB TV lookups. Search needs to query both movies and TV (tabs, or a
+combined toggle) and _search_result_item.html's Add/Remove flow needs to
+pass media_type through to POST /ui/movies so app.services.create_movie
+knows which TMDB endpoint to call. The wishlist grid itself
+(_movie_list.html) needs no changes - it already just renders whatever
+WishlistItem rows app.services.list_movies returns, regardless of
+media_type.
 """
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request

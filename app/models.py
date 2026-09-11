@@ -8,10 +8,18 @@ from sqlmodel import Field, SQLModel
 from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
 
 
-class Movie(SQLModel, table=True):
+class WishlistItem(SQLModel, table=True):
+    """A wishlisted title - a movie today, optionally a TV series once TODO
+    50/51/52 wire up TV search/add and Plex/Jellyfin TV matching. All fields
+    below are shared between both; media_type is the only thing that tells
+    them apart, since nothing here is movie- or TV-specific yet."""
+
     id: int | None = Field(default=None, primary_key=True)
     title: str
     year: int | None = None
+    # "movie" or "tv" - always "movie" for now. Nothing can create a "tv"
+    # entry until TODO 50 (app/tmdb.py) adds a TMDB TV client.
+    media_type: str = "movie"
     tmdb_id: int | None = None
     poster_path: str | None = None
     overview: str | None = None
