@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app import services, tmdb
-from app.models import WishlistItem
+from app.models import MediaItem
 
 
 class FakeResponse:
@@ -32,7 +32,7 @@ def _add_movie(
     release_date = f"{year}-01-01" if year else ""
     details = {"id": tmdb_id, "title": title, "release_date": release_date, "vote_average": vote_average}
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
-    return client.post("/movies", json={"tmdb_id": tmdb_id})
+    return client.post("/media-items", json={"tmdb_id": tmdb_id})
 
 
 def test_health_check(client: TestClient):
@@ -41,55 +41,55 @@ def test_health_check(client: TestClient):
     assert response.json() == {"status": "ok"}
 
 
-def test_list_movies_empty(client: TestClient):
-    response = client.get("/movies")
+def test_list_media_items_empty(client: TestClient):
+    response = client.get("/media-items")
     assert response.status_code == 200
     assert response.json() == []
 
 
-def test_movie_added_at_default_is_timezone_aware():
+def test_media_item_added_at_default_is_timezone_aware():
     """SQLite itself has no timezone-aware datetime type, so this stays a
     round-trip-free unit test of the model's default_factory rather than
     an API-level assertion (the value loses tzinfo once stored/reloaded)."""
-    movie = WishlistItem(title="Dune")
-    assert movie.added_at.tzinfo is not None
+    item = MediaItem(title="Dune")
+    assert item.added_at.tzinfo is not None
 
 
-def test_movie_media_type_defaults_to_movie():
-    assert WishlistItem(title="Dune").media_type == "movie"
+def test_media_item_media_type_defaults_to_movie():
+    assert MediaItem(title="Dune").media_type == "movie"
 
 
-def test_movie_owned_and_in_library_default_to_false(client: TestClient, monkeypatch):
+def test_media_item_owned_and_in_library_default_to_false(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
     assert created["owned"] is False
     assert created["in_library"] is False
 
 
-def test_movie_added_via_api_has_media_type_movie(client: TestClient, monkeypatch):
+def test_media_item_added_via_api_has_media_type_movie(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
     assert created["media_type"] == "movie"
 
 
-def test_set_owned_updates_movie(client: TestClient, monkeypatch):
+def test_set_owned_updates_media_item(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
-    response = client.patch(f"/movies/{created['id']}/owned", json={"owned": True})
+    response = client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
     assert response.status_code == 200
     assert response.json()["owned"] is True
 
-    unset = client.patch(f"/movies/{created['id']}/owned", json={"owned": False})
+    unset = client.patch(f"/media-items/{created['id']}/owned", json={"owned": False})
     assert unset.json()["owned"] is False
 
 
 def test_set_owned_not_found(client: TestClient):
-    response = client.patch("/movies/999/owned", json={"owned": True})
+    response = client.patch("/media-items/999/owned", json={"owned": True})
     assert response.status_code == 404
 
 
 def test_set_owned_requires_boolean_body(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
-    response = client.patch(f"/movies/{created['id']}/owned", json={})
+    response = client.patch(f"/media-items/{created['id']}/owned", json={})
     assert response.status_code == 422
 
 
@@ -102,88 +102,88 @@ def test_get_watch_providers(client: TestClient, monkeypatch):
         lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
     )
 
-    response = client.get(f"/movies/{created['id']}/watch-providers")
+    response = client.get(f"/media-items/{created['id']}/watch-providers")
     assert response.status_code == 200
     assert response.json() == {"flatrate": [{"provider_name": "Netflix"}]}
 
 
-def test_get_watch_providers_movie_without_tmdb_id_returns_empty(client: TestClient, session):
-    movie = WishlistItem(title="No TMDB Link")
-    session.add(movie)
+def test_get_watch_providers_item_without_tmdb_id_returns_empty(client: TestClient, session):
+    item = MediaItem(title="No TMDB Link")
+    session.add(item)
     session.commit()
-    session.refresh(movie)
+    session.refresh(item)
 
-    response = client.get(f"/movies/{movie.id}/watch-providers")
+    response = client.get(f"/media-items/{item.id}/watch-providers")
     assert response.status_code == 200
     assert response.json() == {}
 
 
 def test_get_watch_providers_not_found(client: TestClient):
-    response = client.get("/movies/999/watch-providers")
+    response = client.get("/media-items/999/watch-providers")
     assert response.status_code == 404
 
 
-def test_list_movies_returns_newest_first(client: TestClient, monkeypatch):
+def test_list_media_items_returns_newest_first(client: TestClient, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="First")
     _add_movie(client, monkeypatch, tmdb_id=2, title="Second")
 
-    titles = [movie["title"] for movie in client.get("/movies").json()]
+    titles = [item["title"] for item in client.get("/media-items").json()]
     assert titles == ["Second", "First"]
 
 
-def test_list_movies_sort_by_title(client: TestClient, session, monkeypatch):
+def test_list_media_items_sort_by_title(client: TestClient, session, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="Zebra")
     _add_movie(client, monkeypatch, tmdb_id=2, title="Apple")
 
-    titles = [m.title for m in services.list_movies(session, sort="title")]
+    titles = [m.title for m in services.list_media_items(session, sort="title")]
     assert titles == ["Apple", "Zebra"]
 
 
-def test_list_movies_sort_by_year(client: TestClient, session, monkeypatch):
+def test_list_media_items_sort_by_year(client: TestClient, session, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="Older", year=2001)
     _add_movie(client, monkeypatch, tmdb_id=2, title="Newer", year=2020)
 
-    titles = [m.title for m in services.list_movies(session, sort="year")]
+    titles = [m.title for m in services.list_media_items(session, sort="year")]
     assert titles == ["Newer", "Older"]
 
 
-def test_list_movies_sort_by_rating(client: TestClient, session, monkeypatch):
+def test_list_media_items_sort_by_rating(client: TestClient, session, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="Mediocre", vote_average=5.0)
     _add_movie(client, monkeypatch, tmdb_id=2, title="Great", vote_average=9.0)
 
-    titles = [m.title for m in services.list_movies(session, sort="rating")]
+    titles = [m.title for m in services.list_media_items(session, sort="rating")]
     assert titles == ["Great", "Mediocre"]
 
 
-def test_list_movies_unrecognized_sort_falls_back_to_newest_first(client: TestClient, session, monkeypatch):
+def test_list_media_items_unrecognized_sort_falls_back_to_newest_first(client: TestClient, session, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="First")
     _add_movie(client, monkeypatch, tmdb_id=2, title="Second")
 
-    titles = [m.title for m in services.list_movies(session, sort="not-a-real-sort")]
+    titles = [m.title for m in services.list_media_items(session, sort="not-a-real-sort")]
     assert titles == ["Second", "First"]
 
 
-def test_get_movie(client: TestClient, monkeypatch):
+def test_get_media_item(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
-    response = client.get(f"/movies/{created['id']}")
+    response = client.get(f"/media-items/{created['id']}")
     assert response.status_code == 200
     assert response.json()["title"] == "Dune"
 
 
-def test_get_movie_not_found(client: TestClient):
-    response = client.get("/movies/999")
+def test_get_media_item_not_found(client: TestClient):
+    response = client.get("/media-items/999")
     assert response.status_code == 404
 
 
-def test_delete_movie(client: TestClient, monkeypatch):
+def test_delete_media_item(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
-    response = client.delete(f"/movies/{created['id']}")
+    response = client.delete(f"/media-items/{created['id']}")
     assert response.status_code == 204
-    assert client.get(f"/movies/{created['id']}").status_code == 404
+    assert client.get(f"/media-items/{created['id']}").status_code == 404
 
 
-def test_delete_movie_not_found(client: TestClient):
-    response = client.delete("/movies/999")
+def test_delete_media_item_not_found(client: TestClient):
+    response = client.delete("/media-items/999")
     assert response.status_code == 404

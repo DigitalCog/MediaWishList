@@ -9,7 +9,7 @@ search_movies/get_movie/get_watch_providers below against TMDB's /search/tv,
 will need their own tv-flavored field mapping alongside
 _movie_fields_from_tmdb. Prerequisite for TODO 51 (search/add UI for TV) and
 TODO 52 (Plex/Jellyfin TV matching, which needs a TV entry's tmdb_id to
-exist in the first place). See app.models.WishlistItem.media_type.
+exist in the first place). See app.models.MediaItem.media_type.
 """
 import logging
 

@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session
 
 from app import database
-from app.models import WishlistItem
+from app.models import MediaItem
 
 
 def test_migrate_fresh_database_creates_current_schema(tmp_path):
@@ -17,10 +17,10 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     database.run_migrations(db_engine=engine)
 
     inspector = inspect(engine)
-    assert "wishlistitem" in inspector.get_table_names()
+    assert "mediaitem" in inspector.get_table_names()
     assert "settings" in inspector.get_table_names()
 
-    item_columns = {c["name"] for c in inspector.get_columns("wishlistitem")}
+    item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
     assert {"id", "title", "vote_average", "owned", "in_library", "media_type"} <= item_columns
 
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
@@ -32,11 +32,11 @@ def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
     database.run_migrations(db_engine=engine)
 
     with Session(engine) as session:
-        session.add(WishlistItem(title="Dune", tmdb_id=1))
+        session.add(MediaItem(title="Dune", tmdb_id=1))
         session.commit()
 
     with Session(engine) as session:
-        item = session.get(WishlistItem, 1)
+        item = session.get(MediaItem, 1)
         assert item.title == "Dune"
         assert item.media_type == "movie"
 
@@ -74,13 +74,13 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
     database.run_migrations(db_engine=engine)
 
     inspector = inspect(engine)
-    item_columns = {c["name"] for c in inspector.get_columns("wishlistitem")}
+    item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
     assert {"vote_average", "owned", "in_library", "media_type"} <= item_columns
     assert "asset_dir" in {c["name"] for c in inspector.get_columns("settings")}
 
     with engine.connect() as conn:
         item_row = conn.execute(
-            text("SELECT title, year, owned, in_library, media_type FROM wishlistitem WHERE id = 1")
+            text("SELECT title, year, owned, in_library, media_type FROM mediaitem WHERE id = 1")
         ).one()
         assert item_row.title == "Dune: Part Two"
         assert item_row.year == 2024
@@ -100,9 +100,9 @@ def test_migrate_is_idempotent_when_run_twice(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'twice.db'}")
 
     database.run_migrations(db_engine=engine)
-    first_columns = {c["name"] for c in inspect(engine).get_columns("wishlistitem")}
+    first_columns = {c["name"] for c in inspect(engine).get_columns("mediaitem")}
 
     database.run_migrations(db_engine=engine)
-    second_columns = {c["name"] for c in inspect(engine).get_columns("wishlistitem")}
+    second_columns = {c["name"] for c in inspect(engine).get_columns("mediaitem")}
 
     assert first_columns == second_columns

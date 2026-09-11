@@ -18,7 +18,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import app.models so SQLModel.metadata is populated with
-# WishlistItem/Settings before autogenerate (or the online/offline branches
+# MediaItem/Settings before autogenerate (or the online/offline branches
 # below) inspect it.
 from app import models  # noqa: E402,F401
 from sqlmodel import SQLModel  # noqa: E402

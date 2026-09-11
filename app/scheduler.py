@@ -2,7 +2,7 @@
 Background scheduler for periodic jobs: a heartbeat proving the scheduler
 runs on schedule inside the container, check_library, which re-checks each
 wishlisted movie against whatever Plex/Jellyfin clients are configured
-(app.library.get_configured_clients) and updates Movie.in_library, and
+(app.library.get_configured_clients) and updates MediaItem.in_library, and
 backup_database (TODO 24), a timestamped copy of the SQLite file - cheap
 insurance for a self-hosted single-file database. Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
@@ -10,7 +10,7 @@ dependency, since they run outside any request.
 
 TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
 Similar in shape to _backup_database: list the files under
-posters.POSTER_DIR, compare against the current set of Movie.poster_path
+posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
 values in the DB, and delete any cached file no longer referenced by a
 wishlist entry. Needs its own cadence decision (daily alongside the
 backup job, or tied to scheduler_interval_minutes) and should log what it
@@ -50,7 +50,7 @@ def _check_library(session: Session | None = None) -> None:
     owns_session = session is None
     session = session or Session(engine)
     try:
-        for movie in services.list_movies(session):
+        for movie in services.list_media_items(session):
             in_library = library.check_in_library(
                 clients, tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year
             )

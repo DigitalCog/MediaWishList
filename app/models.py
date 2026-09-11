@@ -8,7 +8,7 @@ from sqlmodel import Field, SQLModel
 from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
 
 
-class WishlistItem(SQLModel, table=True):
+class MediaItem(SQLModel, table=True):
     """A wishlisted title - a movie today, optionally a TV series once TODO
     50/51/52 wire up TV search/add and Plex/Jellyfin TV matching. All fields
     below are shared between both; media_type is the only thing that tells
