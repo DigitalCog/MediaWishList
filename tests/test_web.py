@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app import posters, scheduler, tmdb
+from app.models import MediaItem
 
 DUNE_PART_TWO = {
     "id": 693134,
@@ -413,6 +414,24 @@ def test_wishlist_shows_mark_owned_button_when_not_owned(client: TestClient, mon
     response = client.get("/wishlist")
     assert 'hx-post="/ui/media-items/1/owned"' in response.text
     assert 'hx-vals=\'{"owned": true}\'' in response.text
+
+
+def test_wishlist_shows_in_library_badge_when_in_library(client: TestClient, session):
+    item = MediaItem(title="Dune: Part Two", tmdb_id=693134, in_library=True)
+    session.add(item)
+    session.commit()
+
+    response = client.get("/wishlist")
+    assert "In Library" in response.text
+
+
+def test_wishlist_hides_in_library_badge_when_not_in_library(client: TestClient, session):
+    item = MediaItem(title="Dune: Part Two", tmdb_id=693134, in_library=False)
+    session.add(item)
+    session.commit()
+
+    response = client.get("/wishlist")
+    assert "In Library" not in response.text
 
 
 def test_ui_toggle_owned_marks_and_unmarks(client: TestClient, monkeypatch):
