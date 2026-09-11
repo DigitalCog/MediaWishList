@@ -1,9 +1,12 @@
 """
-Tests for app/library.py's LibraryClient interface and check_in_library
-aggregator. No real Plex/Jellyfin client exists yet (TODO 38/41), so these
-use minimal fakes implementing the Protocol.
+Tests for app/library.py's LibraryClient interface, check_in_library
+aggregator, and get_configured_clients wiring. No real Jellyfin client
+exists yet (TODO 41), so most of these use minimal fakes implementing the
+Protocol; the get_configured_clients tests below cover the real
+app.plex.PlexClient wiring (TODO 38).
 """
-from app.library import check_in_library
+from app import library, plex
+from app.library import check_in_library, get_configured_clients
 
 
 class FakeLibraryClient:
@@ -40,3 +43,33 @@ def test_check_in_library_passes_tv_media_type_through():
     client = FakeLibraryClient(has_it=True)
     assert check_in_library([client], tmdb_id=1396, title="Breaking Bad", year=2008, media_type="tv") is True
     assert client.calls == [{"tmdb_id": 1396, "title": "Breaking Bad", "year": 2008, "media_type": "tv"}]
+
+
+def test_get_configured_clients_returns_plex_client_when_both_set(monkeypatch):
+    monkeypatch.setattr(library, "PLEX_URL", "http://plex.local:32400")
+    monkeypatch.setattr(library, "PLEX_TOKEN", "token")
+
+    clients = get_configured_clients()
+    assert len(clients) == 1
+    assert isinstance(clients[0], plex.PlexClient)
+
+
+def test_get_configured_clients_empty_when_plex_url_missing(monkeypatch):
+    monkeypatch.setattr(library, "PLEX_URL", None)
+    monkeypatch.setattr(library, "PLEX_TOKEN", "token")
+
+    assert get_configured_clients() == []
+
+
+def test_get_configured_clients_empty_when_plex_token_missing(monkeypatch):
+    monkeypatch.setattr(library, "PLEX_URL", "http://plex.local:32400")
+    monkeypatch.setattr(library, "PLEX_TOKEN", None)
+
+    assert get_configured_clients() == []
+
+
+def test_get_configured_clients_empty_when_neither_set(monkeypatch):
+    monkeypatch.setattr(library, "PLEX_URL", None)
+    monkeypatch.setattr(library, "PLEX_TOKEN", None)
+
+    assert get_configured_clients() == []
