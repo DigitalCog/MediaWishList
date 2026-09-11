@@ -36,10 +36,11 @@ class PlexClient:
             self._movie_tmdb_ids, self._movie_title_years = self._build_movie_index()
         return self._movie_tmdb_ids, self._movie_title_years
 
-    def _get(self, path: str) -> dict:
+    def _get(self, path: str, params: dict | None = None) -> dict:
         response = httpx.get(
             f"{self._url}{path}",
             headers={"Accept": "application/json", "X-Plex-Token": self._token},
+            params=params,
             timeout=10,
         )
         response.raise_for_status()
@@ -60,9 +61,13 @@ class PlexClient:
             for section in sections:
                 if section.get("type") != "movie":
                     continue
-                items = self._get(f"/library/sections/{section['key']}/all").get("MediaContainer", {}).get(
-                    "Metadata", []
-                )
+                # includeGuids=1 is required - without it, Plex's bulk
+                # listing omits the Guid array entirely (confirmed against a
+                # real server; not obvious from the docs), which would make
+                # every item fall through to the title/year fallback match.
+                items = self._get(
+                    f"/library/sections/{section['key']}/all", params={"includeGuids": 1}
+                ).get("MediaContainer", {}).get("Metadata", [])
                 for item in items:
                     for guid in item.get("Guid", []):
                         guid_id = guid.get("id", "")

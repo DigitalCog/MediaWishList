@@ -96,6 +96,26 @@ def test_has_item_ignores_non_movie_sections(monkeypatch):
     assert calls == ["http://plex.local:32400/library/sections/1/all"]
 
 
+def test_movie_listing_requests_include_guids(monkeypatch):
+    """Confirmed against a real Plex server: without includeGuids=1, the
+    bulk section listing omits the Guid array entirely, silently breaking
+    tmdb_id matching for every item."""
+    calls = []
+
+    def get(url, **kwargs):
+        if "/library/sections/" in url:
+            calls.append(kwargs.get("params"))
+            return FakeResponse(200, MOVIES_RESPONSE)
+        return FakeResponse(200, SECTIONS_RESPONSE)
+
+    monkeypatch.setattr(plex.httpx, "get", get)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    client.has_item(tmdb_id=693134, title="x", year=None, media_type="movie")
+
+    assert calls == [{"includeGuids": 1}]
+
+
 def test_has_item_handles_multiple_movie_sections(monkeypatch):
     sections = {
         "MediaContainer": {
