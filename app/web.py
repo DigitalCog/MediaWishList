@@ -71,6 +71,8 @@ distinguishes a MediaItem's media_type. Distinct from TODO 36's
 owned/in_library status badges, though they could share implementation
 effort if built around the same time.
 """
+from typing import Literal
+
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
@@ -85,12 +87,43 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
-def _wishlist_tmdb_map(session: Session) -> dict[int, int]:
-    """tmdb_id -> internal wishlist item id, for entries that came from TMDB."""
-    return {m.tmdb_id: m.id for m in services.list_media_items(session) if m.tmdb_id is not None}
+def _wishlist_tmdb_map(session: Session) -> dict[tuple[int, str], int]:
+    """(tmdb_id, media_type) -> internal wishlist item id, for entries that
+    came from TMDB. Keyed on the pair, not tmdb_id alone, since a movie and
+    a TV show can share the same TMDB id."""
+    return {(m.tmdb_id, m.media_type): m.id for m in services.list_media_items(session) if m.tmdb_id is not None}
 
 
-def _render_search_item(*, result_id: int, title: str, year: int | None, poster_path: str | None, wishlist_id: int | None) -> str:
+def _normalize_search_result(result: dict) -> dict:
+    """Maps a raw, media_type-tagged TMDB search result (from tmdb.search)
+    onto the common id/title/year/media_type/poster_path shape the search
+    templates render, regardless of whether it came from a movie or TV
+    lookup (movie: title/release_date, TV: name/first_air_date)."""
+    media_type = result.get("media_type", "movie")
+    if media_type == "tv":
+        title = result.get("name")
+        date = result.get("first_air_date") or ""
+    else:
+        title = result.get("title")
+        date = result.get("release_date") or ""
+    return {
+        "id": result["id"],
+        "title": title,
+        "year": int(date[:4]) if date else None,
+        "media_type": media_type,
+        "poster_path": result.get("poster_path"),
+    }
+
+
+def _render_search_item(
+    *,
+    result_id: int,
+    media_type: str,
+    title: str,
+    year: int | None,
+    poster_path: str | None,
+    wishlist_id: int | None,
+) -> str:
     """Renders a single search-result card as an out-of-band swap, so a
     visible search result can flip between Add/Remove without re-searching."""
     template = templates.get_template("_search_result_item.html")
@@ -99,7 +132,13 @@ def _render_search_item(*, result_id: int, title: str, year: int | None, poster_
     # __radd__ takes priority over str.__add__). Converting to a plain str
     # here avoids silently double-escaping the wishlist-list HTML it's joined with.
     return str(template.module.render(
-        result_id=result_id, title=title, year=year, poster_path=poster_path, wishlist_id=wishlist_id, oob=True
+        result_id=result_id,
+        media_type=media_type,
+        title=title,
+        year=year,
+        poster_path=poster_path,
+        wishlist_id=wishlist_id,
+        oob=True,
     ))
 
 
@@ -143,8 +182,10 @@ def wishlist_page(request: Request, sort: str = "added_at", session: Session = D
 
 
 @router.get("/search")
-def search_page(request: Request):
-    return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
+def search_page(request: Request, media_type: Literal["movie", "tv", "all"] = "all"):
+    return templates.TemplateResponse(
+        request=request, name="search.html", context={"active": "search", "media_type": media_type}
+    )
 
 
 def _settings_context(session: Session) -> dict:
@@ -186,8 +227,14 @@ def ui_update_settings(
 
 
 @router.get("/ui/search")
-def ui_search(request: Request, query: str = "", session: Session = Depends(get_session)):
-    results = tmdb.search_movies(query) if query else []
+def ui_search(
+    request: Request,
+    query: str = "",
+    media_type: Literal["movie", "tv", "all"] = "all",
+    session: Session = Depends(get_session),
+):
+    raw_results = tmdb.search(query, media_type) if query else []
+    results = [_normalize_search_result(result) for result in raw_results]
     wishlist_map = _wishlist_tmdb_map(session)
     return templates.TemplateResponse(
         request=request,
@@ -197,10 +244,19 @@ def ui_search(request: Request, query: str = "", session: Session = Depends(get_
 
 
 @router.post("/ui/media-items")
-def ui_add_media_item(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
-    item = services.create_media_item(MediaItemCreate(tmdb_id=tmdb_id), session)
+def ui_add_media_item(
+    tmdb_id: int = Form(...),
+    media_type: Literal["movie", "tv"] = Form("movie"),
+    session: Session = Depends(get_session),
+):
+    item = services.create_media_item(MediaItemCreate(tmdb_id=tmdb_id, media_type=media_type), session)
     item_html = _render_search_item(
-        result_id=tmdb_id, title=item.title, year=item.year, poster_path=item.poster_path, wishlist_id=item.id
+        result_id=tmdb_id,
+        media_type=item.media_type,
+        title=item.title,
+        year=item.year,
+        poster_path=item.poster_path,
+        wishlist_id=item.id,
     )
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
@@ -226,7 +282,9 @@ def ui_set_owned(item_id: int, owned: bool = Form(...), session: Session = Depen
 def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
     item = services.get_media_item(item_id, session)
     # Captured before delete: the ORM object is expired once the row is gone.
-    tmdb_id, title, year, poster_path = item.tmdb_id, item.title, item.year, item.poster_path
+    tmdb_id, media_type, title, year, poster_path = (
+        item.tmdb_id, item.media_type, item.title, item.year, item.poster_path
+    )
 
     services.delete_media_item(item_id, session)
     wishlist_oob = _render_wishlist_oob(session)
@@ -235,6 +293,6 @@ def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
         return HTMLResponse(wishlist_oob)
 
     item_html = _render_search_item(
-        result_id=tmdb_id, title=title, year=year, poster_path=poster_path, wishlist_id=None
+        result_id=tmdb_id, media_type=media_type, title=title, year=year, poster_path=poster_path, wishlist_id=None
     )
     return HTMLResponse(wishlist_oob + item_html)

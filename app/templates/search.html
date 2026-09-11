@@ -2,9 +2,16 @@
 {% block content %}
 <h1>Search</h1>
 <div class="search-box">
-    <input type="search" name="query" placeholder="Search TMDB to add a movie…"
+    <input type="search" name="query" placeholder="Search TMDB to add a movie or TV series…"
            hx-get="/ui/search" hx-trigger="input changed delay:400ms, search"
-           hx-target="#search-results" hx-swap="innerHTML">
+           hx-target="#search-results" hx-swap="innerHTML" hx-include="[name='media_type']">
+    <select name="media_type"
+            hx-get="/ui/search" hx-trigger="change"
+            hx-target="#search-results" hx-swap="innerHTML" hx-include="[name='query']">
+        <option value="all"{% if media_type == "all" %} selected{% endif %}>All</option>
+        <option value="movie"{% if media_type == "movie" %} selected{% endif %}>Movies</option>
+        <option value="tv"{% if media_type == "tv" %} selected{% endif %}>TV</option>
+    </select>
 </div>
 <ul id="search-results" class="poster-grid"></ul>
 {% endblock %}
