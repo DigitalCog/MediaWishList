@@ -8,7 +8,8 @@ The scheduled library check (app/scheduler.py's check_library job) already
 runs every cycle via app.library.get_configured_clients/check_in_library -
 it's just a no-op until a real client exists to configure.
 TODO 36: surface MediaItem.owned/in_library as badges on wishlist cards in
-app/web.py's templates.
+app/web.py's templates. Distinct from TODO 55's movie-vs-TV badge, though
+they could share implementation effort if built around the same time.
 TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
 constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
 when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
@@ -52,6 +53,7 @@ or both — MediaItem.owned and MediaItem.in_library are separate booleans (see 
 owned == in_library.
 """
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI
 from sqlmodel import Session
@@ -95,9 +97,10 @@ def list_media_items(session: Session = Depends(get_session)):
 
 
 @app.get("/tmdb/search")
-def search_tmdb(query: str):
-    """Search TMDB by title; use a result's `id` as `tmdb_id` in POST /media-items."""
-    return tmdb.search_movies(query)
+def search_tmdb(query: str, media_type: Literal["movie", "tv", "all"] = "all"):
+    """Search TMDB by title; use a result's `id`/`media_type` as
+    `tmdb_id`/`media_type` in POST /media-items."""
+    return tmdb.search(query, media_type)
 
 
 @app.post("/media-items", response_model=MediaItem, status_code=201)

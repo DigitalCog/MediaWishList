@@ -1,12 +1,11 @@
 """
 Thin client for the TMDB (The Movie Database) API, used to look up canonical
 movie and TV metadata by search or by id. TMDB's TV objects use "name"/
-"first_air_date" instead of a movie's "title"/"release_date" - callers
-(app.services) need their own tv-flavored field mapping alongside
-_movie_fields_from_tmdb; that mapping, plus actually wiring TV into the
-add/search flow, is TODO 51. TODO 52 (Plex/Jellyfin TV matching) needs a TV
-entry's tmdb_id to exist in the first place, via that same TODO 51 flow. See
-app.models.MediaItem.media_type.
+"first_air_date" instead of a movie's "title"/"release_date" -
+app.services._tv_fields_from_tmdb maps that onto MediaItem's fields,
+alongside _movie_fields_from_tmdb (TODO 51, done). TODO 52 (Plex/Jellyfin
+TV matching) can now assume a TV entry's tmdb_id actually exists, once one's
+been added via that flow. See app.models.MediaItem.media_type.
 """
 import logging
 
@@ -74,3 +73,26 @@ def get_tv_watch_providers(tmdb_id: int) -> dict:
     """Fetch where-to-watch info for a single TMDB TV series id, US region
     only, mirroring get_watch_providers above."""
     return _get(f"/tv/{tmdb_id}/watch/providers").get("results", {}).get("US", {})
+
+
+def search_multi(query: str) -> list[dict]:
+    """Search TMDB across movies, TV, and people in one call, returning raw
+    TMDB result objects - each already tagged with TMDB's own "media_type"
+    ("movie"/"tv"/"person")."""
+    return _get("/search/multi", {"query": query}).get("results", [])
+
+
+def search(query: str, media_type: str = "all") -> list[dict]:
+    """Single search entry point for both the JSON API (GET /tmdb/search)
+    and the HTML UI (app.web.ui_search). "movie"/"tv" call
+    search_movies/search_tv and tag each result with that media_type,
+    since those type-scoped endpoints don't include one themselves. "all"
+    (the default) uses search_multi instead of merging two separate calls
+    - TMDB already ranks/interleaves movies and TV together - dropping
+    anything that isn't "movie"/"tv" (search_multi also returns "person"
+    results)."""
+    if media_type == "movie":
+        return [{**result, "media_type": "movie"} for result in search_movies(query)]
+    if media_type == "tv":
+        return [{**result, "media_type": "tv"} for result in search_tv(query)]
+    return [result for result in search_multi(query) if result.get("media_type") in ("movie", "tv")]

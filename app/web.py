@@ -23,32 +23,30 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
-TODO 51: TV series in the Search UI, now that TODO 50 (app/tmdb.py) has
-TMDB TV lookups. A three-way filter on the Search page - Movies / TV /
-All, defaulting to All - re-triggers /ui/search via htmx same as the query
-input does today. "All" should use a new tmdb.search_multi (TMDB's
-/search/multi, filtering out media_type="person") rather than merging two
-separate search_movies/search_tv calls, since TMDB already ranks/
-interleaves them. Each result needs normalizing to common title/year/
-media_type keys before reaching the template (movie: title/release_date,
-TV: name/first_air_date), and _search_result_item.html's Add/Remove flow
-needs to pass media_type through to POST /ui/media-items so
-app.services.create_media_item knows whether to call tmdb.get_movie or
-tmdb.get_tv. Also needs app.schemas.MediaItemCreate to gain a media_type
-field, and both _wishlist_tmdb_map (app/web.py) and create_media_item's
-duplicate check (app/services.py) to key on (tmdb_id, media_type) instead
-of tmdb_id alone - a movie and a TV show can share the same TMDB id. The
-wishlist grid itself (_media_items.html) needs no changes - it already
-just renders whatever MediaItem rows app.services.list_media_items
-returns, regardless of media_type.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
-Movies/TV/All filter as TODO 51's Search page. Likely reuses the same
-poster-grid components as Wishlist/Search (_media_items.html or a variant
-of it), showing each entry's media_formats (app.models.MediaItem,
+Movies/TV/All dropdown filter as TODO 51's Search page. Likely reuses the
+same poster-grid components as Wishlist/Search (_media_items.html or a
+variant of it), showing each entry's media_formats (app.models.MediaItem,
 TODO 54) alongside it.
+TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library),
+once TODO 51 lets TV entries actually exist - nothing today visually
+distinguishes a MediaItem's media_type. Distinct from TODO 36's
+owned/in_library status badges, though they could share implementation
+effort if built around the same time.
+TODO 56: the Search page's Movies/TV/All dropdown (TODO 51) doesn't push
+its selection into the browser's URL/history when changed via htmx -
+only a direct /search?media_type= link or reload reflects it, matching
+the Wishlist page's ?sort= in that one respect but not when live-
+switching the filter. Fixing that properly needs /ui/search folded into
+/search itself (checking the HX-Request header to return either the
+fragment or the full page from one route), the way wishlist_page already
+does - only then can hx-push-url="true" push a URL that's safe to reload,
+since /ui/search and /search are currently separate routes.
 """
+from typing import Literal
+
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
@@ -63,12 +61,43 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
-def _wishlist_tmdb_map(session: Session) -> dict[int, int]:
-    """tmdb_id -> internal wishlist item id, for entries that came from TMDB."""
-    return {m.tmdb_id: m.id for m in services.list_media_items(session) if m.tmdb_id is not None}
+def _wishlist_tmdb_map(session: Session) -> dict[tuple[int, str], int]:
+    """(tmdb_id, media_type) -> internal wishlist item id, for entries that
+    came from TMDB. Keyed on the pair, not tmdb_id alone, since a movie and
+    a TV show can share the same TMDB id."""
+    return {(m.tmdb_id, m.media_type): m.id for m in services.list_media_items(session) if m.tmdb_id is not None}
 
 
-def _render_search_item(*, result_id: int, title: str, year: int | None, poster_path: str | None, wishlist_id: int | None) -> str:
+def _normalize_search_result(result: dict) -> dict:
+    """Maps a raw, media_type-tagged TMDB search result (from tmdb.search)
+    onto the common id/title/year/media_type/poster_path shape the search
+    templates render, regardless of whether it came from a movie or TV
+    lookup (movie: title/release_date, TV: name/first_air_date)."""
+    media_type = result.get("media_type", "movie")
+    if media_type == "tv":
+        title = result.get("name")
+        date = result.get("first_air_date") or ""
+    else:
+        title = result.get("title")
+        date = result.get("release_date") or ""
+    return {
+        "id": result["id"],
+        "title": title,
+        "year": int(date[:4]) if date else None,
+        "media_type": media_type,
+        "poster_path": result.get("poster_path"),
+    }
+
+
+def _render_search_item(
+    *,
+    result_id: int,
+    media_type: str,
+    title: str,
+    year: int | None,
+    poster_path: str | None,
+    wishlist_id: int | None,
+) -> str:
     """Renders a single search-result card as an out-of-band swap, so a
     visible search result can flip between Add/Remove without re-searching."""
     template = templates.get_template("_search_result_item.html")
@@ -77,7 +106,13 @@ def _render_search_item(*, result_id: int, title: str, year: int | None, poster_
     # __radd__ takes priority over str.__add__). Converting to a plain str
     # here avoids silently double-escaping the wishlist-list HTML it's joined with.
     return str(template.module.render(
-        result_id=result_id, title=title, year=year, poster_path=poster_path, wishlist_id=wishlist_id, oob=True
+        result_id=result_id,
+        media_type=media_type,
+        title=title,
+        year=year,
+        poster_path=poster_path,
+        wishlist_id=wishlist_id,
+        oob=True,
     ))
 
 
@@ -121,8 +156,10 @@ def wishlist_page(request: Request, sort: str = "added_at", session: Session = D
 
 
 @router.get("/search")
-def search_page(request: Request):
-    return templates.TemplateResponse(request=request, name="search.html", context={"active": "search"})
+def search_page(request: Request, media_type: Literal["movie", "tv", "all"] = "all"):
+    return templates.TemplateResponse(
+        request=request, name="search.html", context={"active": "search", "media_type": media_type}
+    )
 
 
 def _settings_context(session: Session) -> dict:
@@ -164,8 +201,14 @@ def ui_update_settings(
 
 
 @router.get("/ui/search")
-def ui_search(request: Request, query: str = "", session: Session = Depends(get_session)):
-    results = tmdb.search_movies(query) if query else []
+def ui_search(
+    request: Request,
+    query: str = "",
+    media_type: Literal["movie", "tv", "all"] = "all",
+    session: Session = Depends(get_session),
+):
+    raw_results = tmdb.search(query, media_type) if query else []
+    results = [_normalize_search_result(result) for result in raw_results]
     wishlist_map = _wishlist_tmdb_map(session)
     return templates.TemplateResponse(
         request=request,
@@ -175,10 +218,19 @@ def ui_search(request: Request, query: str = "", session: Session = Depends(get_
 
 
 @router.post("/ui/media-items")
-def ui_add_media_item(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
-    item = services.create_media_item(MediaItemCreate(tmdb_id=tmdb_id), session)
+def ui_add_media_item(
+    tmdb_id: int = Form(...),
+    media_type: Literal["movie", "tv"] = Form("movie"),
+    session: Session = Depends(get_session),
+):
+    item = services.create_media_item(MediaItemCreate(tmdb_id=tmdb_id, media_type=media_type), session)
     item_html = _render_search_item(
-        result_id=tmdb_id, title=item.title, year=item.year, poster_path=item.poster_path, wishlist_id=item.id
+        result_id=tmdb_id,
+        media_type=item.media_type,
+        title=item.title,
+        year=item.year,
+        poster_path=item.poster_path,
+        wishlist_id=item.id,
     )
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
@@ -204,7 +256,9 @@ def ui_set_owned(item_id: int, owned: bool = Form(...), session: Session = Depen
 def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
     item = services.get_media_item(item_id, session)
     # Captured before delete: the ORM object is expired once the row is gone.
-    tmdb_id, title, year, poster_path = item.tmdb_id, item.title, item.year, item.poster_path
+    tmdb_id, media_type, title, year, poster_path = (
+        item.tmdb_id, item.media_type, item.title, item.year, item.poster_path
+    )
 
     services.delete_media_item(item_id, session)
     wishlist_oob = _render_wishlist_oob(session)
@@ -213,6 +267,6 @@ def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
         return HTMLResponse(wishlist_oob)
 
     item_html = _render_search_item(
-        result_id=tmdb_id, title=title, year=year, poster_path=poster_path, wishlist_id=None
+        result_id=tmdb_id, media_type=media_type, title=title, year=year, poster_path=poster_path, wishlist_id=None
     )
     return HTMLResponse(wishlist_oob + item_html)

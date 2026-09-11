@@ -1,5 +1,5 @@
-{% macro render(result_id, title, year, poster_path, wishlist_id=None, oob=False) %}
-<li id="search-result-{{ result_id }}" class="poster-card"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% macro render(result_id, media_type, title, year, poster_path, wishlist_id=None, oob=False) %}
+<li id="search-result-{{ media_type }}-{{ result_id }}" class="poster-card"{% if oob %} hx-swap-oob="true"{% endif %}>
     {% if poster_path %}
     <img class="poster" src="/posters{{ poster_path }}" alt="">
     {% else %}
@@ -12,7 +12,7 @@
     {% if wishlist_id %}
     <button class="remove-btn" hx-delete="/ui/media-items/{{ wishlist_id }}" hx-target="this" hx-swap="none">Remove</button>
     {% else %}
-    <button class="add-btn" hx-post="/ui/media-items" hx-vals='{"tmdb_id": {{ result_id }}}' hx-target="this" hx-swap="none">Add</button>
+    <button class="add-btn" hx-post="/ui/media-items" hx-vals='{"tmdb_id": {{ result_id }}, "media_type": "{{ media_type }}"}' hx-target="this" hx-swap="none">Add</button>
     {% endif %}
 </li>
 {% endmacro %}

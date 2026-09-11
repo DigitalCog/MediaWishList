@@ -17,6 +17,13 @@ DUNE_PART_TWO = {
     "poster_path": None,
 }
 
+BREAKING_BAD = {
+    "id": 1396,
+    "name": "Breaking Bad",
+    "first_air_date": "2008-01-20",
+    "poster_path": None,
+}
+
 
 class FakeResponse:
     def __init__(self, status_code: int, json_data: dict):
@@ -42,6 +49,12 @@ class FakeTmdbImageResponse:
 def fake_tmdb_get(url, **kwargs):
     if "/search/movie" in url:
         return FakeResponse(200, {"results": [DUNE_PART_TWO]})
+    if "/search/tv" in url:
+        return FakeResponse(200, {"results": [BREAKING_BAD]})
+    if "/search/multi" in url:
+        return FakeResponse(200, {"results": [{**DUNE_PART_TWO, "media_type": "movie"}]})
+    if "/tv/" in url:
+        return FakeResponse(200, BREAKING_BAD)
     return FakeResponse(200, DUNE_PART_TWO)
 
 
@@ -219,6 +232,142 @@ def test_search_page_input_has_name_query(client: TestClient):
     assert 'name="query"' in match.group(0)
 
 
+def test_search_page_has_media_type_dropdown(client: TestClient):
+    response = client.get("/search")
+    match = re.search(r'<select name="media_type"[^>]*>.*?</select>', response.text, re.DOTALL)
+    assert match is not None, "media_type dropdown not found"
+    assert 'value="movie"' in match.group(0)
+    assert 'value="tv"' in match.group(0)
+    assert 'value="all"' in match.group(0)
+
+
+def test_search_page_media_type_defaults_to_all_selected(client: TestClient):
+    response = client.get("/search")
+    match = re.search(r'<select name="media_type"[^>]*>.*?</select>', response.text, re.DOTALL)
+    assert 'value="all" selected' in match.group(0)
+
+
+def test_search_page_media_type_reflects_url_param(client: TestClient):
+    response = client.get("/search", params={"media_type": "tv"})
+    match = re.search(r'<select name="media_type"[^>]*>.*?</select>', response.text, re.DOTALL)
+    assert 'value="tv" selected' in match.group(0)
+    assert 'value="all" selected' not in match.group(0)
+
+
+def test_ui_search_movie_only(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    response = client.get("/ui/search", params={"query": "Dune", "media_type": "movie"})
+    assert response.status_code == 200
+    assert "Dune: Part Two" in response.text
+    assert "Breaking Bad" not in response.text
+
+
+def test_ui_search_tv_only(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    response = client.get("/ui/search", params={"query": "Breaking Bad", "media_type": "tv"})
+    assert response.status_code == 200
+    assert "Breaking Bad" in response.text
+    assert 'hx-vals=\'{"tmdb_id": 1396, "media_type": "tv"}\'' in response.text
+
+
+def test_ui_search_defaults_to_all_media_types(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    response = client.get("/ui/search", params={"query": "Dune"})
+    assert response.status_code == 200
+    assert 'hx-vals=\'{"tmdb_id": 693134, "media_type": "movie"}\'' in response.text
+
+
+def test_ui_search_all_combines_movies_and_tv(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def multi_fake(url, **kwargs):
+        if "/search/multi" in url:
+            return FakeResponse(
+                200,
+                {
+                    "results": [
+                        {**DUNE_PART_TWO, "media_type": "movie"},
+                        {**BREAKING_BAD, "media_type": "tv"},
+                    ]
+                },
+            )
+        return FakeResponse(200, {})
+
+    monkeypatch.setattr(tmdb.httpx, "get", multi_fake)
+
+    response = client.get("/ui/search", params={"query": "d"})
+    assert "Dune: Part Two" in response.text
+    assert "Breaking Bad" in response.text
+
+
+def test_search_result_dom_ids_disambiguate_movie_vs_tv_with_shared_tmdb_id(client: TestClient, monkeypatch):
+    """A movie and a TV show can share the same numeric TMDB id, so both
+    results appearing together needs distinct HTML element ids."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def multi_fake(url, **kwargs):
+        if "/search/multi" in url:
+            return FakeResponse(
+                200,
+                {
+                    "results": [
+                        {"id": 1396, "title": "Movie With Shared Id", "media_type": "movie"},
+                        {**BREAKING_BAD, "media_type": "tv"},
+                    ]
+                },
+            )
+        return FakeResponse(200, {})
+
+    monkeypatch.setattr(tmdb.httpx, "get", multi_fake)
+
+    response = client.get("/ui/search", params={"query": "shared"})
+    assert 'id="search-result-movie-1396"' in response.text
+    assert 'id="search-result-tv-1396"' in response.text
+
+
+def test_movie_and_tv_with_shared_tmdb_id_have_independent_wishlist_state(client: TestClient, monkeypatch):
+    """Adding the movie half of a shared-tmdb_id pair must not make the TV
+    half look like it's on the wishlist too, and vice versa."""
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 1396, "title": "Movie With Shared Id"}))
+    client.post("/ui/media-items", data={"tmdb_id": 1396})
+
+    def multi_fake(url, **kwargs):
+        if "/search/multi" in url:
+            return FakeResponse(
+                200,
+                {
+                    "results": [
+                        {"id": 1396, "title": "Movie With Shared Id", "media_type": "movie"},
+                        {**BREAKING_BAD, "media_type": "tv"},
+                    ]
+                },
+            )
+        return FakeResponse(200, {})
+
+    monkeypatch.setattr(tmdb.httpx, "get", multi_fake)
+
+    response = client.get("/ui/search", params={"query": "shared"})
+    assert 'hx-delete="/ui/media-items/1"' in response.text
+    assert 'hx-vals=\'{"tmdb_id": 1396, "media_type": "tv"}\'' in response.text
+
+
+def test_ui_add_media_item_with_media_type_tv(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+
+    response = client.post("/ui/media-items", data={"tmdb_id": 1396, "media_type": "tv"})
+    assert response.status_code == 200
+    assert "Breaking Bad" in response.text
+    assert 'id="search-result-tv-1396"' in response.text
+
+
 def test_wishlist_shows_empty_message_when_no_movies(client: TestClient):
     response = client.get("/wishlist")
     assert "Your wishlist is empty" in response.text
@@ -360,7 +509,7 @@ def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
     add_response = client.post("/ui/media-items", data={"tmdb_id": 693134})
     assert add_response.status_code == 200
     # The add response includes an out-of-band update flipping the search card too.
-    assert 'id="search-result-693134"' in add_response.text
+    assert 'id="search-result-movie-693134"' in add_response.text
     assert "hx-delete" in add_response.text
     # ...and a second out-of-band update to the wishlist grid itself, applied
     # only if #wishlist exists on the current page.
@@ -380,7 +529,7 @@ def test_delete_then_search_shows_add_button_again(client: TestClient, monkeypat
 
     delete_response = client.delete("/ui/media-items/1")
     assert delete_response.status_code == 200
-    assert 'id="search-result-693134"' in delete_response.text
+    assert 'id="search-result-movie-693134"' in delete_response.text
     assert 'hx-post="/ui/media-items"' in delete_response.text
     assert '<div id="wishlist" hx-swap-oob="innerHTML">' in delete_response.text
 
