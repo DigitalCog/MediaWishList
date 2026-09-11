@@ -61,7 +61,7 @@ from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
 from app.models import MediaItem
 from app.scheduler import shutdown_scheduler, start_scheduler
-from app.schemas import MediaItemCreate, MediaItemOwnedUpdate
+from app.schemas import MediaItemCreate, MediaItemFormatsUpdate, MediaItemOwnedUpdate
 from app.web import router as web_router
 
 
@@ -129,6 +129,15 @@ def set_owned(item_id: int, body: MediaItemOwnedUpdate, session: Session = Depen
     """Manually flags whether a wishlisted movie has been bought, independent
     of in_library (which is only ever set by a future automatic library check)."""
     return services.set_owned(item_id, body.owned, session)
+
+
+@app.patch("/media-items/{item_id}/media-formats", response_model=MediaItem)
+def set_media_formats(item_id: int, body: MediaItemFormatsUpdate, session: Session = Depends(get_session)):
+    """Which physical/digital format(s) an owned item was bought in (TODO
+    54) - an item can be owned in more than one at once (e.g. Blu-ray and
+    DVD). Only settable while owned is True; unmarking owned clears this
+    back to [] - see app.services.set_owned/set_media_formats."""
+    return services.set_media_formats(item_id, body.media_formats, session)
 
 
 @app.delete("/media-items/{item_id}", status_code=204)

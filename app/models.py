@@ -1,15 +1,9 @@
 """
 Database models.
-
-TODO 54: add a media_format column to MediaItem ("blu-ray", "digital",
-"dvd", "other", or similar) - what physical/digital format an owned entry
-was bought in, independent of owned itself. Needs an Alembic migration,
-population somewhere in the Mark Owned flow (app.services.set_owned or a
-dedicated setter + app/web.py's owned-btn), and feeds the Library section
-(TODO 53, app/web.py) which will want to display/filter by it.
 """
 from datetime import datetime, timezone
 
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
@@ -32,6 +26,11 @@ class MediaItem(SQLModel, table=True):
     overview: str | None = None
     vote_average: float | None = None
     owned: bool = False
+    # Free-text formats (e.g. ["Blu-ray", "DVD"]) - an item can be owned in
+    # more than one format at once. Only meaningful while owned is True:
+    # app.services.set_media_formats rejects a non-empty list on an unowned
+    # item, and set_owned(owned=False) clears this back to [].
+    media_formats: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
     # Automatic - set by a future Plex/Jellyfin library check (TODO 38/41),
     # never toggled directly. Always False until those checks exist.
     in_library: bool = False
