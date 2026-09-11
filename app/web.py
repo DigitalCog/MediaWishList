@@ -23,20 +23,31 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
-TODO 51: TV series in the Search/Wishlist UI, once TODO 50 (app/tmdb.py)
-adds TMDB TV lookups. Search needs to query both movies and TV (tabs, or a
-combined toggle) and _search_result_item.html's Add/Remove flow needs to
-pass media_type through to POST /ui/media-items so
-app.services.create_media_item knows which TMDB endpoint to call. The
+TODO 51: TV series in the Search UI, now that TODO 50 (app/tmdb.py) has
+TMDB TV lookups. A three-way filter on the Search page - Movies / TV /
+All, defaulting to All - re-triggers /ui/search via htmx same as the query
+input does today. "All" should use a new tmdb.search_multi (TMDB's
+/search/multi, filtering out media_type="person") rather than merging two
+separate search_movies/search_tv calls, since TMDB already ranks/
+interleaves them. Each result needs normalizing to common title/year/
+media_type keys before reaching the template (movie: title/release_date,
+TV: name/first_air_date), and _search_result_item.html's Add/Remove flow
+needs to pass media_type through to POST /ui/media-items so
+app.services.create_media_item knows whether to call tmdb.get_movie or
+tmdb.get_tv. Also needs app.schemas.MediaItemCreate to gain a media_type
+field, and both _wishlist_tmdb_map (app/web.py) and create_media_item's
+duplicate check (app/services.py) to key on (tmdb_id, media_type) instead
+of tmdb_id alone - a movie and a TV show can share the same TMDB id. The
 wishlist grid itself (_media_items.html) needs no changes - it already
 just renders whatever MediaItem rows app.services.list_media_items
 returns, regardless of media_type.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
-Wishlist page. Likely reuses the same poster-grid components as
-Wishlist/Search (_media_items.html or a variant of it). Once TODO 54
-(app/models.py) adds a media_format column, each entry here should show
-it (Blu-ray/Digital/DVD/other).
+Wishlist page. Section movies and TV apart and/or offer the same
+Movies/TV/All filter as TODO 51's Search page. Likely reuses the same
+poster-grid components as Wishlist/Search (_media_items.html or a variant
+of it), showing each entry's media_formats (app.models.MediaItem,
+TODO 54) alongside it.
 """
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
