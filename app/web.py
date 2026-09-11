@@ -31,6 +31,12 @@ app.services.create_media_item knows which TMDB endpoint to call. The
 wishlist grid itself (_media_items.html) needs no changes - it already
 just renders whatever MediaItem rows app.services.list_media_items
 returns, regardless of media_type.
+TODO 53: a Library page/section showing every MediaItem the user owns
+(owned=True) - the "shopping list already bought" counterpart to the
+Wishlist page. Likely reuses the same poster-grid components as
+Wishlist/Search (_media_items.html or a variant of it). Once TODO 54
+(app/models.py) adds a media_format column, each entry here should show
+it (Blu-ray/Digital/DVD/other).
 """
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request

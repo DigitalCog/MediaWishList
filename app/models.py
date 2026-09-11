@@ -1,5 +1,12 @@
 """
 Database models.
+
+TODO 54: add a media_format column to MediaItem ("blu-ray", "digital",
+"dvd", "other", or similar) - what physical/digital format an owned entry
+was bought in, independent of owned itself. Needs an Alembic migration,
+population somewhere in the Mark Owned flow (app.services.set_owned or a
+dedicated setter + app/web.py's owned-btn), and feeds the Library section
+(TODO 53, app/web.py) which will want to display/filter by it.
 """
 from datetime import datetime, timezone
 
