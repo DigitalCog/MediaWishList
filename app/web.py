@@ -32,9 +32,10 @@ variant of it), showing each entry's media_formats (app.models.MediaItem,
 TODO 54) alongside it.
 TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library),
 once TODO 51 lets TV entries actually exist - nothing today visually
-distinguishes a MediaItem's media_type. Distinct from TODO 36's
-owned/in_library status badges, though they could share implementation
-effort if built around the same time.
+distinguishes a MediaItem's media_type. Distinct from the owned/in_library
+status badges (_media_items.html - in_library's badge landed; owned
+already had the Mark Owned/Owned button), though this could share
+implementation effort with a future pass over those.
 TODO 56: the Search page's Movies/TV/All dropdown (TODO 51) doesn't push
 its selection into the browser's URL/history when changed via htmx -
 only a direct /search?media_type= link or reload reflects it, matching
