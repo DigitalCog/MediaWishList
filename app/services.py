@@ -89,6 +89,20 @@ def resync_media_item(item_id: int, session: Session) -> MediaItem:
 def set_owned(item_id: int, owned: bool, session: Session) -> MediaItem:
     item = get_media_item(item_id, session)
     item.owned = owned
+    if not owned:
+        # media_formats only makes sense for an owned item - see set_media_formats.
+        item.media_formats = []
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+def set_media_formats(item_id: int, media_formats: list[str], session: Session) -> MediaItem:
+    item = get_media_item(item_id, session)
+    if media_formats and not item.owned:
+        raise HTTPException(status_code=422, detail="media_formats can only be set on an owned item")
+    item.media_formats = media_formats
     session.add(item)
     session.commit()
     session.refresh(item)

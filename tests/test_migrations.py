@@ -21,7 +21,7 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     assert "settings" in inspector.get_table_names()
 
     item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
-    assert {"id", "title", "vote_average", "owned", "in_library", "media_type"} <= item_columns
+    assert {"id", "title", "vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
 
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
     assert {"log_level", "scheduler_interval_minutes", "asset_dir"} <= settings_columns
@@ -39,6 +39,7 @@ def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
         item = session.get(MediaItem, 1)
         assert item.title == "Dune"
         assert item.media_type == "movie"
+        assert item.media_formats == []
 
 
 def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
@@ -75,18 +76,22 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
 
     inspector = inspect(engine)
     item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
-    assert {"vote_average", "owned", "in_library", "media_type"} <= item_columns
+    assert {"vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
     assert "asset_dir" in {c["name"] for c in inspector.get_columns("settings")}
 
     with engine.connect() as conn:
         item_row = conn.execute(
-            text("SELECT title, year, owned, in_library, media_type FROM mediaitem WHERE id = 1")
+            text("SELECT title, year, owned, in_library, media_type, media_formats FROM mediaitem WHERE id = 1")
         ).one()
         assert item_row.title == "Dune: Part Two"
         assert item_row.year == 2024
         assert item_row.owned == 0
         assert item_row.in_library == 0
         assert item_row.media_type == "movie"
+        # Raw connection, not the ORM - server_default is the literal JSON
+        # text SQLite stored, not a Python list (that decoding only
+        # happens when SQLAlchemy's JSON type is involved, e.g. via Session).
+        assert item_row.media_formats == "[]"
 
         settings_row = conn.execute(
             text("SELECT log_level, scheduler_interval_minutes, asset_dir FROM settings WHERE id = 1")

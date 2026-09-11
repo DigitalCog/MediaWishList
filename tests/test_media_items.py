@@ -59,6 +59,10 @@ def test_media_item_media_type_defaults_to_movie():
     assert MediaItem(title="Dune").media_type == "movie"
 
 
+def test_media_item_media_formats_defaults_to_empty_list():
+    assert MediaItem(title="Dune").media_formats == []
+
+
 def test_media_item_owned_and_in_library_default_to_false(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
     assert created["owned"] is False
@@ -90,6 +94,71 @@ def test_set_owned_requires_boolean_body(client: TestClient, monkeypatch):
     created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
 
     response = client.patch(f"/media-items/{created['id']}/owned", json={})
+    assert response.status_code == 422
+
+
+def test_media_item_added_via_api_has_no_media_formats(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    assert created["media_formats"] == []
+
+
+def test_set_media_formats_requires_owned_item(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+
+    response = client.patch(f"/media-items/{created['id']}/media-formats", json={"media_formats": ["Blu-ray"]})
+    assert response.status_code == 422
+    assert client.get(f"/media-items/{created['id']}").json()["media_formats"] == []
+
+
+def test_set_media_formats_updates_owned_media_item(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+
+    response = client.patch(f"/media-items/{created['id']}/media-formats", json={"media_formats": ["Blu-ray"]})
+    assert response.status_code == 200
+    assert response.json()["media_formats"] == ["Blu-ray"]
+
+
+def test_set_media_formats_allows_multiple_values(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+
+    response = client.patch(
+        f"/media-items/{created['id']}/media-formats", json={"media_formats": ["Blu-ray", "DVD", "mp3 (other)"]}
+    )
+    assert response.status_code == 200
+    assert response.json()["media_formats"] == ["Blu-ray", "DVD", "mp3 (other)"]
+
+
+def test_set_media_formats_can_clear_to_empty_while_owned(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+    client.patch(f"/media-items/{created['id']}/media-formats", json={"media_formats": ["DVD"]})
+
+    response = client.patch(f"/media-items/{created['id']}/media-formats", json={"media_formats": []})
+    assert response.status_code == 200
+    assert response.json()["media_formats"] == []
+
+
+def test_unmarking_owned_clears_media_formats(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+    client.patch(f"/media-items/{created['id']}/media-formats", json={"media_formats": ["DVD"]})
+
+    response = client.patch(f"/media-items/{created['id']}/owned", json={"owned": False})
+    assert response.status_code == 200
+    assert response.json()["media_formats"] == []
+
+
+def test_set_media_formats_not_found(client: TestClient):
+    response = client.patch("/media-items/999/media-formats", json={"media_formats": ["Digital"]})
+    assert response.status_code == 404
+
+
+def test_set_media_formats_requires_media_formats_key(client: TestClient, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+
+    response = client.patch(f"/media-items/{created['id']}/media-formats", json={})
     assert response.status_code == 422
 
 

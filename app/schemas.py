@@ -12,3 +12,7 @@ class MediaItemCreate(SQLModel):
 
 class MediaItemOwnedUpdate(SQLModel):
     owned: bool
+
+
+class MediaItemFormatsUpdate(SQLModel):
+    media_formats: list[str]
