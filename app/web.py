@@ -32,6 +32,26 @@ configured at all" from the user's side. Goes on the Settings page (per
 user, 2026-09-11) - a "Plex: Connected / Error / Not configured"
 indicator, probably by exposing a lightweight connectivity-check method
 on LibraryClient rather than overloading has_item for it.
+TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
+fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
+SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
+unset, but an explicitly-set env var always wins and locks the field
+read-only (see app.services.get_settings). Needs: three new Settings
+model columns + a migration; app.services.get_settings/update_settings
+extended the same way as the existing locked fields; a Settings-page form
+section. Architecture wrinkle worth flagging: app.library.
+get_configured_clients() currently reads app.config.PLEX_HOST/PORT/TOKEN
+directly (module-level, env-only, no DB fallback) - making it
+Settings-aware means it needs a Session to resolve the effective value
+the same way get_settings does, which changes its signature. Both current
+callers (app.services.create_media_item, app.scheduler._check_library)
+already have a session in scope, so this looks doable without a bigger
+refactor. Also worth deciding: PLEX_TOKEN is a secret, unlike the other
+currently-editable fields - probably wants a masked/password-style input
+that doesn't echo the stored value back in full, rather than the plain
+text inputs the other Settings fields use. Related to TODO 59 (both on
+the Settings page, both Plex-configuration-adjacent) but distinct: this
+is about editing the config, 59 is about showing its live status.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
