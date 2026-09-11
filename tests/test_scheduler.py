@@ -71,8 +71,10 @@ def test_reschedule_library_check_changes_interval():
 class FakeLibraryClient:
     def __init__(self, has_it: bool):
         self.has_it = has_it
+        self.calls = []
 
-    def has_movie(self, *, tmdb_id, title, year) -> bool:
+    def has_item(self, *, tmdb_id, title, year, media_type) -> bool:
+        self.calls.append({"tmdb_id": tmdb_id, "title": title, "year": year, "media_type": media_type})
         return self.has_it
 
 
@@ -110,6 +112,18 @@ def test_check_library_clears_in_library_when_no_longer_found(session, monkeypat
 
     session.refresh(movie)
     assert movie.in_library is False
+
+
+def test_check_library_passes_each_items_media_type_through(session, monkeypatch):
+    client = FakeLibraryClient(has_it=True)
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [client])
+    show = MediaItem(title="Breaking Bad", tmdb_id=1396, media_type="tv")
+    session.add(show)
+    session.commit()
+
+    scheduler._check_library(session=session)
+
+    assert client.calls == [{"tmdb_id": 1396, "title": "Breaking Bad", "year": None, "media_type": "tv"}]
 
 
 def _setup_fake_db(tmp_path, monkeypatch, content: bytes = b"fake-sqlite-bytes"):
