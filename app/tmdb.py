@@ -1,12 +1,11 @@
 """
 Thin client for the TMDB (The Movie Database) API, used to look up canonical
 movie and TV metadata by search or by id. TMDB's TV objects use "name"/
-"first_air_date" instead of a movie's "title"/"release_date" - callers
-(app.services) need their own tv-flavored field mapping alongside
-_movie_fields_from_tmdb; that mapping, plus actually wiring TV into the
-add/search flow, is TODO 51. TODO 52 (Plex/Jellyfin TV matching) needs a TV
-entry's tmdb_id to exist in the first place, via that same TODO 51 flow. See
-app.models.MediaItem.media_type.
+"first_air_date" instead of a movie's "title"/"release_date" -
+app.services._tv_fields_from_tmdb maps that onto MediaItem's fields,
+alongside _movie_fields_from_tmdb (TODO 51, done). TODO 52 (Plex/Jellyfin
+TV matching) can now assume a TV entry's tmdb_id actually exists, once one's
+been added via that flow. See app.models.MediaItem.media_type.
 """
 import logging
 

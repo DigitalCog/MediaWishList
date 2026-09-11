@@ -23,41 +23,6 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
-TODO 51: TV series in the Search UI, now that TODO 50 (app/tmdb.py) has
-TMDB TV lookups. A Movies/TV/All dropdown on the Search page, defaulting
-to All and persisted in the URL (?media_type=, same pattern as the
-Wishlist page's ?sort=) - changing it re-triggers /ui/search via htmx,
-including the current query value via hx-include. app.tmdb needs a
-search_multi (TMDB's /search/multi) plus a search(query, media_type)
-dispatcher: "movie"/"tv" call search_movies/search_tv and inject a
-media_type tag (TMDB's type-scoped endpoints don't include one); "all"
-calls search_multi and drops anything that isn't "movie"/"tv" (TMDB's
-/search/multi also returns "person" results). GET /tmdb/search
-(app/main.py) gains that same media_type param (default "all") and
-delegates to the one dispatcher, replacing its current movies-only
-default - an intentional, accepted behavior change since nothing but this
-app's own UI calls it today. The JSON API stays a thin TMDB passthrough:
-results stay in TMDB's raw shape (movie: title/release_date, TV:
-name/first_air_date) plus the injected media_type tag, not normalized at
-that layer - normalizing to common title/year keys for display is purely
-app/web.py's job, via a new _normalize_search_result helper before
-results reach the template. _search_result_item.html's DOM id needs to
-become search-result-{media_type}-{result_id} (not just {result_id}),
-since an "All" search can show a movie and a TV show sharing the same
-numeric TMDB id side by side, and its Add/Remove flow needs to pass
-media_type through to POST /ui/media-items so
-app.services.create_media_item knows whether to call tmdb.get_movie or
-tmdb.get_tv. Also needs app.schemas.MediaItemCreate to gain a media_type
-field (Literal["movie", "tv"], default "movie"), a new
-app.services._tv_fields_from_tmdb mapper alongside _movie_fields_from_tmdb,
-and both _wishlist_tmdb_map (app/web.py) and create_media_item's
-duplicate check (app/services.py) to key on (tmdb_id, media_type) instead
-of tmdb_id alone - otherwise a movie and a TV show sharing a TMDB id would
-leak each other's wishlist status. The wishlist grid itself
-(_media_items.html) needs no changes - it already just renders whatever
-MediaItem rows app.services.list_media_items returns, regardless of
-media_type. See also TODO 55 for a movie-vs-TV badge on cards, once this
-TODO lets TV entries actually exist.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
@@ -70,6 +35,15 @@ once TODO 51 lets TV entries actually exist - nothing today visually
 distinguishes a MediaItem's media_type. Distinct from TODO 36's
 owned/in_library status badges, though they could share implementation
 effort if built around the same time.
+TODO 56: the Search page's Movies/TV/All dropdown (TODO 51) doesn't push
+its selection into the browser's URL/history when changed via htmx -
+only a direct /search?media_type= link or reload reflects it, matching
+the Wishlist page's ?sort= in that one respect but not when live-
+switching the filter. Fixing that properly needs /ui/search folded into
+/search itself (checking the HX-Request header to return either the
+fragment or the full page from one route), the way wishlist_page already
+does - only then can hx-push-url="true" push a URL that's safe to reload,
+since /ui/search and /search are currently separate routes.
 """
 from typing import Literal
 
