@@ -26,5 +26,5 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/digitalcog/movieswishlist:latest
-            ghcr.io/digitalcog/movieswishlist:${{ github.sha }}
+            ghcr.io/digitalcog/mediawishlist:latest
+            ghcr.io/digitalcog/mediawishlist:${{ github.sha }}
