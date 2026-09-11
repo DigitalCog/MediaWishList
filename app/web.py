@@ -21,16 +21,37 @@ TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
-SQLite backup job (TODO 24) already exists and is toggleable today;
-Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
+SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
+already run on the shared interval with no way to disable just one;
+Jellyfin (TODO 41) will plug into the same job once it exists, same gap.
 TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
 misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
 host) fails silently - app.plex.PlexClient logs the error server-side and
 just returns an empty library, which looks identical to "Plex not
-configured at all" from the user's side. Settings page would be the
-natural home for a "Plex: Connected / Error / Not configured" indicator,
-probably by exposing a lightweight connectivity-check method on
-LibraryClient rather than overloading has_item for it.
+configured at all" from the user's side. Goes on the Settings page (per
+user, 2026-09-11) - a "Plex: Connected / Error / Not configured"
+indicator, probably by exposing a lightweight connectivity-check method
+on LibraryClient rather than overloading has_item for it.
+TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
+fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
+SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
+unset, but an explicitly-set env var always wins and locks the field
+read-only (see app.services.get_settings). Needs: three new Settings
+model columns + a migration; app.services.get_settings/update_settings
+extended the same way as the existing locked fields; a Settings-page form
+section. Architecture wrinkle worth flagging: app.library.
+get_configured_clients() currently reads app.config.PLEX_HOST/PORT/TOKEN
+directly (module-level, env-only, no DB fallback) - making it
+Settings-aware means it needs a Session to resolve the effective value
+the same way get_settings does, which changes its signature. Both current
+callers (app.services.create_media_item, app.scheduler._check_library)
+already have a session in scope, so this looks doable without a bigger
+refactor. Also worth deciding: PLEX_TOKEN is a secret, unlike the other
+currently-editable fields - probably wants a masked/password-style input
+that doesn't echo the stored value back in full, rather than the plain
+text inputs the other Settings fields use. Related to TODO 59 (both on
+the Settings page, both Plex-configuration-adjacent) but distinct: this
+is about editing the config, 59 is about showing its live status.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
@@ -38,9 +59,10 @@ Movies/TV/All dropdown filter as TODO 51's Search page. Likely reuses the
 same poster-grid components as Wishlist/Search (_media_items.html or a
 variant of it), showing each entry's media_formats (app.models.MediaItem,
 TODO 54) alongside it.
-TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library),
-once TODO 51 lets TV entries actually exist - nothing today visually
-distinguishes a MediaItem's media_type. Distinct from the owned/in_library
+TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
+TODO 51 already lets TV entries exist, but nothing visually distinguishes
+a MediaItem's media_type once someone actually adds one. Distinct from
+the owned/in_library
 status badges (_media_items.html - in_library's badge landed; owned
 already had the Mark Owned/Owned button), though this could share
 implementation effort with a future pass over those.
@@ -248,8 +270,8 @@ def ui_add_media_item(
 def ui_watch_providers(item_id: int, session: Session = Depends(get_session)):
     """Lazily loaded on click (see the "Where to watch?" button in
     _media_items.html) rather than on every wishlist page load - a live
-    TMDB call per movie would violate the local-first principle posters.py
-    established (TODO 27/29)."""
+    TMDB call per movie would violate posters.py's local-first principle
+    (docs/Posters.md)."""
     providers = services.get_watch_providers(item_id, session)
     html = templates.get_template("_watch_providers.html").render(providers=providers)
     return HTMLResponse(html)

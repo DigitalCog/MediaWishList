@@ -1,21 +1,23 @@
 """
-Local-first poster image caching (TODO 27). The local cache is always
-checked before ever hitting TMDB, and a fetch's result is cached so it's
-never needed again - TMDB should never be a hard dependency for loading
-the wishlist itself.
+Local-first poster image caching - the local cache is always checked
+before ever hitting TMDB, and a fetch's result is cached so it's never
+needed again, so TMDB is never a hard dependency for loading the wishlist
+itself. ASSET_DIR (the cache's root) is deliberately separate from
+DATA_DIR (the SQLite DB's location) - see docs/Posters.md for why.
 
-TODO 29: cached assets live under their own ASSET_DIR, deliberately
-separate from DATA_DIR (the SQLite DB's location) - e.g. on Unraid, the
-DB stays on the appdata share while posters can point at a different
-share entirely, since they're just a disposable image cache rather than
-data worth protecting the same way as the wishlist DB.
-
-TODO 44: orphaned poster cleanup. app.services.delete_movie never removes
-the deleted movie's cached poster file - ASSET_DIR/posters grows
+TODO 44: orphaned poster cleanup. app.services.delete_media_item never
+removes the deleted item's cached poster file - ASSET_DIR/posters grows
 unboundedly over a long-running instance's life since nothing ever prunes
 it. See TODO 45 (app/scheduler.py) for the scheduled-sweep approach; an
 on-delete cleanup checking no other wishlist entry shares the same
-poster_path first would be the lighter-weight alternative.
+poster_path first would be the lighter-weight alternative. Worth folding
+in while touching this: ensure_cached below never re-validates an
+already-cached file, just checks cache_path.exists() - a corrupted/empty
+cache entry (unlikely today, since a file is only ever written after a
+successful TMDB response, but possible from a partial write) would stick
+around forever with no self-healing path. Lower priority than the orphan
+case above, but the same sweep (TODO 45) could cheaply check file size/
+validity while it's already walking POSTER_DIR.
 """
 import logging
 from pathlib import Path

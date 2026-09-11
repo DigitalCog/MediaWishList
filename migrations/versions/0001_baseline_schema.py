@@ -12,9 +12,9 @@ added to Movie/Settings after their tables were first created via
 SQLModel.metadata.create_all, back before migrations existed (this isn't
 hypothetical - it caught this repo's own local dev DB missing owned/
 in_library, columns far older than the vote_average/asset_dir drift that
-originally motivated TODO 43). Rather than hand-listing only the columns
-known to have drifted, every column each table currently has is checked,
-so nothing gets missed the same way again.
+originally motivated moving to Alembic). Rather than hand-listing only
+the columns known to have drifted, every column each table currently has
+is checked, so nothing gets missed the same way again.
 
 Every migration written *after* this one should be a normal, single-purpose
 `alembic revision --autogenerate` script - the app always runs

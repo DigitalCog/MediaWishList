@@ -29,8 +29,8 @@ def test_start_scheduler_registers_check_library_job():
 
 
 def test_start_scheduler_registers_backup_database_job_on_fixed_daily_interval():
-    """The backup cadence isn't tied to scheduler_interval_minutes (TODO 24) -
-    backing up a SQLite file that often would be excessive."""
+    """The backup cadence isn't tied to scheduler_interval_minutes -
+    backing up a SQLite file that often would be excessive (docs/Backups.md)."""
     scheduler.start_scheduler(30)
     try:
         job = scheduler.scheduler.get_job("backup_database")

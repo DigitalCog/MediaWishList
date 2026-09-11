@@ -95,8 +95,8 @@ def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
 
 def get_watch_providers(item_id: int, session: Session) -> dict:
     """On-demand only - never called from a wishlist page load, since it's a
-    live per-item TMDB call and would break the local-first principle
-    posters.py established (TODO 27/29)."""
+    live per-item TMDB call and would break posters.py's local-first
+    principle (docs/Posters.md)."""
     item = get_media_item(item_id, session)
     if item.tmdb_id is None:
         return {}

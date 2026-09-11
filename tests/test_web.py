@@ -507,9 +507,10 @@ def test_get_poster_returns_404_when_tmdb_unreachable_and_not_cached(client: Tes
 
 
 def test_wishlist_page_still_200s_when_tmdb_unreachable(client: TestClient, monkeypatch):
-    """TODO 27: TMDB must never be a hard dependency for loading the
-    wishlist page itself - rendering never calls TMDB at all (posters are
-    fetched lazily by the browser hitting /posters, not during page render)."""
+    """TMDB must never be a hard dependency for loading the wishlist page
+    itself (docs/Posters.md) - rendering never calls TMDB at all (posters
+    are fetched lazily by the browser hitting /posters, not during page
+    render)."""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
 
     def raise_connect_error(*args, **kwargs):

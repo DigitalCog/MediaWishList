@@ -1,7 +1,9 @@
 """
-Common interface Plex/Jellyfin clients implement (TODO 38/41), so a future
-scheduled library check can treat both the same way, movie or TV alike
-(TODO 52).
+Common interface Plex/Jellyfin clients implement (Plex/TODO 38, done;
+Jellyfin/TODO 41, open), so the scheduled library check and the check run
+on add (app.services.create_media_item) can both treat either server the
+same way - and eventually movie or TV alike, once TODO 52 extends matching
+to TV.
 """
 from typing import Protocol
 
