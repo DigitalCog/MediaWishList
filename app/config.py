@@ -11,9 +11,17 @@ load_dotenv()
 
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 
-# All four fully optional - None if unset. Each media server is independent;
-# the app works fine with neither, either, or both configured.
-PLEX_URL = os.getenv("PLEX_URL")
+# All optional - None if unset. Each media server is independent; the app
+# works fine with neither, either, or both configured.
+#
+# Plex host/port are split (rather than one PLEX_URL) so Unraid's Docker
+# template can expose them as separate, individually-documented fields -
+# see unraid-templates/mediawishlist.xml. PLEX_URL itself is derived, not
+# read directly from the environment; PLEX_PORT defaults to Plex's own
+# default port so most setups only need to set PLEX_HOST.
+PLEX_HOST = os.getenv("PLEX_HOST")
+PLEX_PORT = os.getenv("PLEX_PORT", "32400")
+PLEX_URL = f"http://{PLEX_HOST}:{PLEX_PORT}" if PLEX_HOST else None
 PLEX_TOKEN = os.getenv("PLEX_TOKEN")
 JELLYFIN_URL = os.getenv("JELLYFIN_URL")
 JELLYFIN_API_KEY = os.getenv("JELLYFIN_API_KEY")
