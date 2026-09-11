@@ -13,9 +13,12 @@ app's Settings page. Only set them in `.env` if you want to pin a value via
 docker-compose/environment instead — when set, that always wins over the
 Settings page and locks the corresponding field there.
 
-`PLEX_URL`/`PLEX_TOKEN` and `JELLYFIN_URL`/`JELLYFIN_API_KEY` are reserved
-for the upcoming Plex/Jellyfin library checks — setting them doesn't do
-anything yet, since neither client is built.
+`PLEX_HOST`/`PLEX_PORT`/`PLEX_TOKEN` enable the Plex library check (TODO
+38) - `PLEX_HOST` is an IP/hostname only (no scheme or port), and
+`PLEX_PORT` defaults to Plex's own default (32400) if unset. Host/port are
+split rather than one combined URL so the Unraid template can expose them
+as separate fields. `JELLYFIN_URL`/`JELLYFIN_API_KEY` are reserved for the
+upcoming Jellyfin client (TODO 41) — setting them doesn't do anything yet.
 
 ## Running
 

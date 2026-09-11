@@ -23,6 +23,14 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
+TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
+misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
+host) fails silently - app.plex.PlexClient logs the error server-side and
+just returns an empty library, which looks identical to "Plex not
+configured at all" from the user's side. Settings page would be the
+natural home for a "Plex: Connected / Error / Not configured" indicator,
+probably by exposing a lightweight connectivity-check method on
+LibraryClient rather than overloading has_item for it.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
@@ -32,9 +40,10 @@ variant of it), showing each entry's media_formats (app.models.MediaItem,
 TODO 54) alongside it.
 TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library),
 once TODO 51 lets TV entries actually exist - nothing today visually
-distinguishes a MediaItem's media_type. Distinct from TODO 36's
-owned/in_library status badges, though they could share implementation
-effort if built around the same time.
+distinguishes a MediaItem's media_type. Distinct from the owned/in_library
+status badges (_media_items.html - in_library's badge landed; owned
+already had the Mark Owned/Owned button), though this could share
+implementation effort with a future pass over those.
 TODO 56: the Search page's Movies/TV/All dropdown (TODO 51) doesn't push
 its selection into the browser's URL/history when changed via htmx -
 only a direct /search?media_type= link or reload reflects it, matching
