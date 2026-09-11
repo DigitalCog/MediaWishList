@@ -5,6 +5,8 @@ app.tmdb) are monkeypatched so these never hit the real TMDB API.
 import logging
 
 import httpx
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import tmdb
@@ -155,6 +157,52 @@ def test_get_watch_providers_returns_empty_when_no_us_region(monkeypatch):
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
 
     assert tmdb.get_watch_providers(693134) == {}
+
+
+def test_search_tv(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    results = [{"id": 1396, "name": "Breaking Bad", "first_air_date": "2008-01-20"}]
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": results}))
+
+    assert tmdb.search_tv("Breaking Bad") == results
+
+
+def test_get_tv(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 1396, "name": "Breaking Bad", "first_air_date": "2008-01-20"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+
+    assert tmdb.get_tv(1396) == details
+
+
+def test_get_tv_not_found(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(404, {}))
+
+    with pytest.raises(HTTPException) as exc_info:
+        tmdb.get_tv(999999999)
+    assert exc_info.value.status_code == 404
+
+
+def test_get_tv_watch_providers_returns_us_region(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    response_data = {
+        "results": {
+            "US": {"flatrate": [{"provider_name": "Netflix"}], "link": "https://tmdb.org/watch"},
+            "GB": {"flatrate": [{"provider_name": "Some Other Service"}]},
+        }
+    }
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, response_data))
+
+    providers = tmdb.get_tv_watch_providers(1396)
+    assert providers == {"flatrate": [{"provider_name": "Netflix"}], "link": "https://tmdb.org/watch"}
+
+
+def test_get_tv_watch_providers_returns_empty_when_no_us_region(monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
+
+    assert tmdb.get_tv_watch_providers(1396) == {}
 
 
 def test_tmdb_connection_failure_is_logged_and_returns_502(client: TestClient, monkeypatch, caplog):
