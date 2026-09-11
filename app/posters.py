@@ -10,7 +10,14 @@ removes the deleted item's cached poster file - ASSET_DIR/posters grows
 unboundedly over a long-running instance's life since nothing ever prunes
 it. See TODO 45 (app/scheduler.py) for the scheduled-sweep approach; an
 on-delete cleanup checking no other wishlist entry shares the same
-poster_path first would be the lighter-weight alternative.
+poster_path first would be the lighter-weight alternative. Worth folding
+in while touching this: ensure_cached below never re-validates an
+already-cached file, just checks cache_path.exists() - a corrupted/empty
+cache entry (unlikely today, since a file is only ever written after a
+successful TMDB response, but possible from a partial write) would stick
+around forever with no self-healing path. Lower priority than the orphan
+case above, but the same sweep (TODO 45) could cheaply check file size/
+validity while it's already walking POSTER_DIR.
 """
 import logging
 from pathlib import Path

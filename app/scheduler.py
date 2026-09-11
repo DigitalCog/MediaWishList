@@ -13,9 +13,13 @@ TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
 Similar in shape to _backup_database: list the files under
 posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
 values in the DB, and delete any cached file no longer referenced by a
-wishlist entry. Needs its own cadence decision (daily alongside the
-backup job, or tied to scheduler_interval_minutes) and should log what it
-removes for visibility.
+wishlist entry. While already walking POSTER_DIR for that, cheaply check
+each remaining file's validity too (e.g. non-zero size) and re-delete any
+corrupted/empty cache entry so it gets re-fetched next time - see TODO
+44's note on ensure_cached never re-validating a cached file otherwise.
+Needs its own cadence decision (daily alongside the backup job, or tied
+to scheduler_interval_minutes) and should log what it removes for
+visibility.
 """
 import logging
 import shutil
