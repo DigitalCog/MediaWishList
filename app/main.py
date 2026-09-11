@@ -53,6 +53,7 @@ or both — MediaItem.owned and MediaItem.in_library are separate booleans (see 
 owned == in_library.
 """
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI
 from sqlmodel import Session
@@ -96,9 +97,10 @@ def list_media_items(session: Session = Depends(get_session)):
 
 
 @app.get("/tmdb/search")
-def search_tmdb(query: str):
-    """Search TMDB by title; use a result's `id` as `tmdb_id` in POST /media-items."""
-    return tmdb.search_movies(query)
+def search_tmdb(query: str, media_type: Literal["movie", "tv", "all"] = "all"):
+    """Search TMDB by title; use a result's `id`/`media_type` as
+    `tmdb_id`/`media_type` in POST /media-items."""
+    return tmdb.search(query, media_type)
 
 
 @app.post("/media-items", response_model=MediaItem, status_code=201)

@@ -74,3 +74,26 @@ def get_tv_watch_providers(tmdb_id: int) -> dict:
     """Fetch where-to-watch info for a single TMDB TV series id, US region
     only, mirroring get_watch_providers above."""
     return _get(f"/tv/{tmdb_id}/watch/providers").get("results", {}).get("US", {})
+
+
+def search_multi(query: str) -> list[dict]:
+    """Search TMDB across movies, TV, and people in one call, returning raw
+    TMDB result objects - each already tagged with TMDB's own "media_type"
+    ("movie"/"tv"/"person")."""
+    return _get("/search/multi", {"query": query}).get("results", [])
+
+
+def search(query: str, media_type: str = "all") -> list[dict]:
+    """Single search entry point for both the JSON API (GET /tmdb/search)
+    and the HTML UI (app.web.ui_search). "movie"/"tv" call
+    search_movies/search_tv and tag each result with that media_type,
+    since those type-scoped endpoints don't include one themselves. "all"
+    (the default) uses search_multi instead of merging two separate calls
+    - TMDB already ranks/interleaves movies and TV together - dropping
+    anything that isn't "movie"/"tv" (search_multi also returns "person"
+    results)."""
+    if media_type == "movie":
+        return [{**result, "media_type": "movie"} for result in search_movies(query)]
+    if media_type == "tv":
+        return [{**result, "media_type": "tv"} for result in search_tv(query)]
+    return [result for result in search_multi(query) if result.get("media_type") in ("movie", "tv")]

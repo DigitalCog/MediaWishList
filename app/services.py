@@ -46,12 +46,35 @@ def _movie_fields_from_tmdb(details: dict) -> dict:
     }
 
 
-def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
-    if session.exec(select(MediaItem).where(MediaItem.tmdb_id == item.tmdb_id)).first():
-        raise HTTPException(status_code=409, detail="This movie is already on your wishlist")
+def _tv_fields_from_tmdb(details: dict) -> dict:
+    """Maps a raw TMDB TV details response onto MediaItem's fields. TMDB TV
+    objects use "name"/"first_air_date" instead of a movie's
+    "title"/"release_date" - everything else lines up with
+    _movie_fields_from_tmdb."""
+    first_air_date = details.get("first_air_date") or ""
+    return {
+        "title": details["name"],
+        "year": int(first_air_date[:4]) if first_air_date else None,
+        "poster_path": details.get("poster_path"),
+        "overview": details.get("overview"),
+        "vote_average": details.get("vote_average"),
+    }
 
-    details = tmdb.get_movie(item.tmdb_id)
-    db_item = MediaItem(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
+
+def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
+    if session.exec(
+        select(MediaItem).where(MediaItem.tmdb_id == item.tmdb_id, MediaItem.media_type == item.media_type)
+    ).first():
+        raise HTTPException(status_code=409, detail="This title is already on your wishlist")
+
+    if item.media_type == "tv":
+        details = tmdb.get_tv(item.tmdb_id)
+        fields = _tv_fields_from_tmdb(details)
+    else:
+        details = tmdb.get_movie(item.tmdb_id)
+        fields = _movie_fields_from_tmdb(details)
+
+    db_item = MediaItem(tmdb_id=details["id"], media_type=item.media_type, **fields)
 
     session.add(db_item)
     session.commit()
@@ -61,11 +84,13 @@ def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
 
 def get_watch_providers(item_id: int, session: Session) -> dict:
     """On-demand only - never called from a wishlist page load, since it's a
-    live per-movie TMDB call and would break the local-first principle
+    live per-item TMDB call and would break the local-first principle
     posters.py established (TODO 27/29)."""
     item = get_media_item(item_id, session)
     if item.tmdb_id is None:
         return {}
+    if item.media_type == "tv":
+        return tmdb.get_tv_watch_providers(item.tmdb_id)
     return tmdb.get_watch_providers(item.tmdb_id)
 
 
@@ -76,8 +101,13 @@ def resync_media_item(item_id: int, session: Session) -> MediaItem:
     if item.tmdb_id is None:
         raise HTTPException(status_code=400, detail="This entry has no tmdb_id to re-sync from")
 
-    details = tmdb.get_movie(item.tmdb_id)
-    for field, value in _movie_fields_from_tmdb(details).items():
+    if item.media_type == "tv":
+        details = tmdb.get_tv(item.tmdb_id)
+        fields = _tv_fields_from_tmdb(details)
+    else:
+        details = tmdb.get_movie(item.tmdb_id)
+        fields = _movie_fields_from_tmdb(details)
+    for field, value in fields.items():
         setattr(item, field, value)
 
     session.add(item)
