@@ -1,0 +1,22 @@
+{% for item in items %}
+<li class="poster-card">
+    {% if item.poster_path %}
+    <img class="poster" src="/posters{{ item.poster_path }}" alt="">
+    {% else %}
+    <div class="poster-placeholder">{{ item.title }}</div>
+    {% endif %}
+    <div class="info">
+        <div class="title">{{ item.title }}</div>
+        {% if item.year %}<div class="year">{{ item.year }}</div>{% endif %}
+    </div>
+    {% if item.owned %}
+    <button class="owned-btn" hx-post="/ui/media-items/{{ item.id }}/owned" hx-vals='{"owned": false}' hx-target="this" hx-swap="none">Owned ✓</button>
+    {% else %}
+    <button class="owned-btn" hx-post="/ui/media-items/{{ item.id }}/owned" hx-vals='{"owned": true}' hx-target="this" hx-swap="none">Mark Owned</button>
+    {% endif %}
+    <button class="remove-btn" hx-delete="/ui/media-items/{{ item.id }}" hx-target="this" hx-swap="none">Remove</button>
+    <button class="watch-btn" hx-get="/ui/media-items/{{ item.id }}/watch-providers" hx-target="this" hx-swap="outerHTML">Where to watch?</button>
+</li>
+{% else %}
+<li class="empty">Your wishlist is empty — search above to add something.</li>
+{% endfor %}

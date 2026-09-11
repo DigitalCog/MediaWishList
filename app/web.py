@@ -15,7 +15,7 @@ TODO 17: replace the sidebar's placeholder emoji + text branding with a
 proper logo.
 TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
 the synopsis/overview when a card is clicked, for both wishlist and
-search-result items. Movie.overview is already fetched/stored from TMDB
+search-result items. MediaItem.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
@@ -23,6 +23,20 @@ TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (TODO 24) already exists and is toggleable today;
 Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
+TODO 51: TV series in the Search/Wishlist UI, once TODO 50 (app/tmdb.py)
+adds TMDB TV lookups. Search needs to query both movies and TV (tabs, or a
+combined toggle) and _search_result_item.html's Add/Remove flow needs to
+pass media_type through to POST /ui/media-items so
+app.services.create_media_item knows which TMDB endpoint to call. The
+wishlist grid itself (_media_items.html) needs no changes - it already
+just renders whatever MediaItem rows app.services.list_media_items
+returns, regardless of media_type.
+TODO 53: a Library page/section showing every MediaItem the user owns
+(owned=True) - the "shopping list already bought" counterpart to the
+Wishlist page. Likely reuses the same poster-grid components as
+Wishlist/Search (_media_items.html or a variant of it). Once TODO 54
+(app/models.py) adds a media_format column, each entry here should show
+it (Blu-ray/Digital/DVD/other).
 """
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -32,15 +46,15 @@ from sqlmodel import Session
 
 from app import posters, services, tmdb
 from app.database import get_session
-from app.schemas import MovieCreate
+from app.schemas import MediaItemCreate
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
 def _wishlist_tmdb_map(session: Session) -> dict[int, int]:
-    """tmdb_id -> internal movie id, for wishlist entries that came from TMDB."""
-    return {m.tmdb_id: m.id for m in services.list_movies(session) if m.tmdb_id is not None}
+    """tmdb_id -> internal wishlist item id, for entries that came from TMDB."""
+    return {m.tmdb_id: m.id for m in services.list_media_items(session) if m.tmdb_id is not None}
 
 
 def _render_search_item(*, result_id: int, title: str, year: int | None, poster_path: str | None, wishlist_id: int | None) -> str:
@@ -61,9 +75,9 @@ def _render_wishlist_oob(session: Session) -> str:
     #wishlist exists on the page the request came from (e.g. the Wishlist
     page itself), and silently skipped otherwise — so Add/Remove buttons
     don't need #wishlist to exist as their primary hx-target."""
-    movies = services.list_movies(session)
-    movie_list_html = templates.get_template("_movie_list.html").render(movies=movies)
-    return f'<div id="wishlist" hx-swap-oob="innerHTML">{movie_list_html}</div>'
+    items = services.list_media_items(session)
+    items_html = templates.get_template("_media_items.html").render(items=items)
+    return f'<div id="wishlist" hx-swap-oob="innerHTML">{items_html}</div>'
 
 
 @router.get("/")
@@ -85,13 +99,13 @@ def get_poster(poster_path: str):
 
 @router.get("/wishlist")
 def wishlist_page(request: Request, sort: str = "added_at", session: Session = Depends(get_session)):
-    movies = services.list_movies(session, sort=sort)
+    items = services.list_media_items(session, sort=sort)
     if request.headers.get("HX-Request") == "true":
         # The sort dropdown re-requests this same URL via htmx, targeting
         # #wishlist - just the fragment, not the full page around it.
-        return HTMLResponse(templates.get_template("_movie_list.html").render(movies=movies))
+        return HTMLResponse(templates.get_template("_media_items.html").render(items=items))
     return templates.TemplateResponse(
-        request=request, name="wishlist.html", context={"movies": movies, "active": "wishlist", "sort": sort}
+        request=request, name="wishlist.html", context={"items": items, "active": "wishlist", "sort": sort}
     )
 
 
@@ -149,39 +163,39 @@ def ui_search(request: Request, query: str = "", session: Session = Depends(get_
     )
 
 
-@router.post("/ui/movies")
-def ui_add_movie(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
-    movie = services.create_movie(MovieCreate(tmdb_id=tmdb_id), session)
+@router.post("/ui/media-items")
+def ui_add_media_item(tmdb_id: int = Form(...), session: Session = Depends(get_session)):
+    item = services.create_media_item(MediaItemCreate(tmdb_id=tmdb_id), session)
     item_html = _render_search_item(
-        result_id=tmdb_id, title=movie.title, year=movie.year, poster_path=movie.poster_path, wishlist_id=movie.id
+        result_id=tmdb_id, title=item.title, year=item.year, poster_path=item.poster_path, wishlist_id=item.id
     )
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
 
 
-@router.get("/ui/movies/{movie_id}/watch-providers")
-def ui_watch_providers(movie_id: int, session: Session = Depends(get_session)):
+@router.get("/ui/media-items/{item_id}/watch-providers")
+def ui_watch_providers(item_id: int, session: Session = Depends(get_session)):
     """Lazily loaded on click (see the "Where to watch?" button in
-    _movie_list.html) rather than on every wishlist page load - a live TMDB
-    call per movie would violate the local-first principle posters.py
+    _media_items.html) rather than on every wishlist page load - a live
+    TMDB call per movie would violate the local-first principle posters.py
     established (TODO 27/29)."""
-    providers = services.get_watch_providers(movie_id, session)
+    providers = services.get_watch_providers(item_id, session)
     html = templates.get_template("_watch_providers.html").render(providers=providers)
     return HTMLResponse(html)
 
 
-@router.post("/ui/movies/{movie_id}/owned")
-def ui_set_owned(movie_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
-    services.set_owned(movie_id, owned, session)
+@router.post("/ui/media-items/{item_id}/owned")
+def ui_set_owned(item_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
+    services.set_owned(item_id, owned, session)
     return HTMLResponse(_render_wishlist_oob(session))
 
 
-@router.delete("/ui/movies/{movie_id}")
-def ui_delete_movie(movie_id: int, session: Session = Depends(get_session)):
-    movie = services.get_movie(movie_id, session)
+@router.delete("/ui/media-items/{item_id}")
+def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
+    item = services.get_media_item(item_id, session)
     # Captured before delete: the ORM object is expired once the row is gone.
-    tmdb_id, title, year, poster_path = movie.tmdb_id, movie.title, movie.year, movie.poster_path
+    tmdb_id, title, year, poster_path = item.tmdb_id, item.title, item.year, item.poster_path
 
-    services.delete_movie(movie_id, session)
+    services.delete_media_item(item_id, session)
     wishlist_oob = _render_wishlist_oob(session)
 
     if tmdb_id is None:

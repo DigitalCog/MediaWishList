@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session
 
 from app import database
-from app.models import Movie
+from app.models import MediaItem
 
 
 def test_migrate_fresh_database_creates_current_schema(tmp_path):
@@ -17,11 +17,11 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     database.run_migrations(db_engine=engine)
 
     inspector = inspect(engine)
-    assert "movie" in inspector.get_table_names()
+    assert "mediaitem" in inspector.get_table_names()
     assert "settings" in inspector.get_table_names()
 
-    movie_columns = {c["name"] for c in inspector.get_columns("movie")}
-    assert {"id", "title", "vote_average", "owned", "in_library"} <= movie_columns
+    item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
+    assert {"id", "title", "vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
 
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
     assert {"log_level", "scheduler_interval_minutes", "asset_dir"} <= settings_columns
@@ -32,12 +32,14 @@ def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
     database.run_migrations(db_engine=engine)
 
     with Session(engine) as session:
-        session.add(Movie(title="Dune", tmdb_id=1))
+        session.add(MediaItem(title="Dune", tmdb_id=1))
         session.commit()
 
     with Session(engine) as session:
-        movie = session.get(Movie, 1)
-        assert movie.title == "Dune"
+        item = session.get(MediaItem, 1)
+        assert item.title == "Dune"
+        assert item.media_type == "movie"
+        assert item.media_formats == []
 
 
 def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
@@ -73,16 +75,23 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
     database.run_migrations(db_engine=engine)
 
     inspector = inspect(engine)
-    movie_columns = {c["name"] for c in inspector.get_columns("movie")}
-    assert {"vote_average", "owned", "in_library"} <= movie_columns
+    item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
+    assert {"vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
     assert "asset_dir" in {c["name"] for c in inspector.get_columns("settings")}
 
     with engine.connect() as conn:
-        movie_row = conn.execute(text("SELECT title, year, owned, in_library FROM movie WHERE id = 1")).one()
-        assert movie_row.title == "Dune: Part Two"
-        assert movie_row.year == 2024
-        assert movie_row.owned == 0
-        assert movie_row.in_library == 0
+        item_row = conn.execute(
+            text("SELECT title, year, owned, in_library, media_type, media_formats FROM mediaitem WHERE id = 1")
+        ).one()
+        assert item_row.title == "Dune: Part Two"
+        assert item_row.year == 2024
+        assert item_row.owned == 0
+        assert item_row.in_library == 0
+        assert item_row.media_type == "movie"
+        # Raw connection, not the ORM - server_default is the literal JSON
+        # text SQLite stored, not a Python list (that decoding only
+        # happens when SQLAlchemy's JSON type is involved, e.g. via Session).
+        assert item_row.media_formats == "[]"
 
         settings_row = conn.execute(
             text("SELECT log_level, scheduler_interval_minutes, asset_dir FROM settings WHERE id = 1")
@@ -96,9 +105,9 @@ def test_migrate_is_idempotent_when_run_twice(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'twice.db'}")
 
     database.run_migrations(db_engine=engine)
-    first_columns = {c["name"] for c in inspect(engine).get_columns("movie")}
+    first_columns = {c["name"] for c in inspect(engine).get_columns("mediaitem")}
 
     database.run_migrations(db_engine=engine)
-    second_columns = {c["name"] for c in inspect(engine).get_columns("movie")}
+    second_columns = {c["name"] for c in inspect(engine).get_columns("mediaitem")}
 
     assert first_columns == second_columns

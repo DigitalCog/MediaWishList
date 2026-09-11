@@ -2,6 +2,14 @@
 Thin client for the TMDB (The Movie Database) API, used to look up canonical
 movie metadata (title, release year, poster, overview) by search or by id.
 
+TODO 50: TV support - search_tv/get_tv/get_tv_watch_providers, mirroring
+search_movies/get_movie/get_watch_providers below against TMDB's /search/tv,
+/tv/{id}, and /tv/{id}/watch/providers. TMDB's TV objects use "name"/
+"first_air_date" instead of "title"/"release_date" - callers (app.services)
+will need their own tv-flavored field mapping alongside
+_movie_fields_from_tmdb. Prerequisite for TODO 51 (search/add UI for TV) and
+TODO 52 (Plex/Jellyfin TV matching, which needs a TV entry's tmdb_id to
+exist in the first place). See app.models.MediaItem.media_type.
 """
 import logging
 

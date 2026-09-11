@@ -8,34 +8,34 @@ from sqlmodel import Session, select
 from app import posters, scheduler, tmdb
 from app.config import ASSET_DIR, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
-from app.models import Movie, Settings
-from app.schemas import MovieCreate
+from app.models import Settings, MediaItem
+from app.schemas import MediaItemCreate
 
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
 SORT_OPTIONS = {
-    "added_at": Movie.added_at.desc(),
-    "title": Movie.title.asc(),
-    "year": Movie.year.desc(),
-    "rating": Movie.vote_average.desc(),
+    "added_at": MediaItem.added_at.desc(),
+    "title": MediaItem.title.asc(),
+    "year": MediaItem.year.desc(),
+    "rating": MediaItem.vote_average.desc(),
 }
 
 
-def list_movies(session: Session, sort: str = "added_at") -> list[Movie]:
+def list_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
-    return session.exec(select(Movie).order_by(order_by)).all()
+    return session.exec(select(MediaItem).order_by(order_by)).all()
 
 
-def get_movie(movie_id: int, session: Session) -> Movie:
-    movie = session.get(Movie, movie_id)
-    if movie is None:
+def get_media_item(item_id: int, session: Session) -> MediaItem:
+    item = session.get(MediaItem, item_id)
+    if item is None:
         raise HTTPException(status_code=404, detail="Movie not found")
-    return movie
+    return item
 
 
 def _movie_fields_from_tmdb(details: dict) -> dict:
-    """Maps a raw TMDB movie details response onto Movie's fields."""
+    """Maps a raw TMDB movie details response onto MediaItem's fields."""
     release_date = details.get("release_date") or ""
     return {
         "title": details["title"],
@@ -46,58 +46,72 @@ def _movie_fields_from_tmdb(details: dict) -> dict:
     }
 
 
-def create_movie(movie: MovieCreate, session: Session) -> Movie:
-    if session.exec(select(Movie).where(Movie.tmdb_id == movie.tmdb_id)).first():
+def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
+    if session.exec(select(MediaItem).where(MediaItem.tmdb_id == item.tmdb_id)).first():
         raise HTTPException(status_code=409, detail="This movie is already on your wishlist")
 
-    details = tmdb.get_movie(movie.tmdb_id)
-    db_movie = Movie(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
+    details = tmdb.get_movie(item.tmdb_id)
+    db_item = MediaItem(tmdb_id=details["id"], **_movie_fields_from_tmdb(details))
 
-    session.add(db_movie)
+    session.add(db_item)
     session.commit()
-    session.refresh(db_movie)
-    return db_movie
+    session.refresh(db_item)
+    return db_item
 
 
-def get_watch_providers(movie_id: int, session: Session) -> dict:
+def get_watch_providers(item_id: int, session: Session) -> dict:
     """On-demand only - never called from a wishlist page load, since it's a
     live per-movie TMDB call and would break the local-first principle
     posters.py established (TODO 27/29)."""
-    movie = get_movie(movie_id, session)
-    if movie.tmdb_id is None:
+    item = get_media_item(item_id, session)
+    if item.tmdb_id is None:
         return {}
-    return tmdb.get_watch_providers(movie.tmdb_id)
+    return tmdb.get_watch_providers(item.tmdb_id)
 
 
-def resync_movie(movie_id: int, session: Session) -> Movie:
+def resync_media_item(item_id: int, session: Session) -> MediaItem:
     """Re-fetches a TMDB-linked entry's title/year/poster/overview from TMDB
     via its stored tmdb_id, pulling in any TMDB-side correction."""
-    movie = get_movie(movie_id, session)
-    if movie.tmdb_id is None:
+    item = get_media_item(item_id, session)
+    if item.tmdb_id is None:
         raise HTTPException(status_code=400, detail="This entry has no tmdb_id to re-sync from")
 
-    details = tmdb.get_movie(movie.tmdb_id)
+    details = tmdb.get_movie(item.tmdb_id)
     for field, value in _movie_fields_from_tmdb(details).items():
-        setattr(movie, field, value)
+        setattr(item, field, value)
 
-    session.add(movie)
+    session.add(item)
     session.commit()
-    session.refresh(movie)
-    return movie
+    session.refresh(item)
+    return item
 
 
-def set_owned(movie_id: int, owned: bool, session: Session) -> Movie:
-    movie = get_movie(movie_id, session)
-    movie.owned = owned
-    session.add(movie)
+def set_owned(item_id: int, owned: bool, session: Session) -> MediaItem:
+    item = get_media_item(item_id, session)
+    item.owned = owned
+    if not owned:
+        # media_formats only makes sense for an owned item - see set_media_formats.
+        item.media_formats = []
+    session.add(item)
     session.commit()
-    session.refresh(movie)
-    return movie
+    session.refresh(item)
+    return item
 
 
-def delete_movie(movie_id: int, session: Session) -> None:
-    movie = get_movie(movie_id, session)
-    session.delete(movie)
+def set_media_formats(item_id: int, media_formats: list[str], session: Session) -> MediaItem:
+    item = get_media_item(item_id, session)
+    if media_formats and not item.owned:
+        raise HTTPException(status_code=422, detail="media_formats can only be set on an owned item")
+    item.media_formats = media_formats
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+def delete_media_item(item_id: int, session: Session) -> None:
+    item = get_media_item(item_id, session)
+    session.delete(item)
     session.commit()
 
 

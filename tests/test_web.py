@@ -48,17 +48,17 @@ def fake_tmdb_get(url, **kwargs):
 def test_wishlist_shows_watch_providers_button(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist")
-    assert 'hx-get="/ui/movies/1/watch-providers"' in response.text
+    assert 'hx-get="/ui/media-items/1/watch-providers"' in response.text
     assert 'hx-swap="outerHTML"' in response.text
 
 
 def test_ui_watch_providers_shows_streaming_services(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     monkeypatch.setattr(
         tmdb.httpx,
@@ -66,7 +66,7 @@ def test_ui_watch_providers_shows_streaming_services(client: TestClient, monkeyp
         lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
     )
 
-    response = client.get("/ui/movies/1/watch-providers")
+    response = client.get("/ui/media-items/1/watch-providers")
     assert response.status_code == 200
     assert "Netflix" in response.text
 
@@ -74,11 +74,11 @@ def test_ui_watch_providers_shows_streaming_services(client: TestClient, monkeyp
 def test_ui_watch_providers_shows_not_streaming_when_empty(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
 
-    response = client.get("/ui/movies/1/watch-providers")
+    response = client.get("/ui/media-items/1/watch-providers")
     assert response.status_code == 200
     assert "Not currently streaming" in response.text
 
@@ -97,7 +97,7 @@ def test_wishlist_page_default_sort_is_newest_added(client: TestClient):
 def test_wishlist_htmx_request_returns_fragment_not_full_page(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist?sort=title", headers={"HX-Request": "true"})
     assert response.status_code == 200
@@ -108,9 +108,9 @@ def test_wishlist_htmx_request_returns_fragment_not_full_page(client: TestClient
 def test_wishlist_page_sorts_by_title(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 1, "title": "Zebra", "release_date": "2020-01-01"}))
-    client.post("/movies", json={"tmdb_id": 1})
+    client.post("/media-items", json={"tmdb_id": 1})
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 2, "title": "Apple", "release_date": "2020-01-01"}))
-    client.post("/movies", json={"tmdb_id": 2})
+    client.post("/media-items", json={"tmdb_id": 2})
 
     response = client.get("/wishlist?sort=title")
     assert response.text.index("Apple") < response.text.index("Zebra")
@@ -238,7 +238,7 @@ def test_search_shows_add_button_when_not_on_wishlist(client: TestClient, monkey
 
     response = client.get("/ui/search", params={"query": "Dune"})
     assert response.status_code == 200
-    assert 'hx-post="/ui/movies"' in response.text
+    assert 'hx-post="/ui/media-items"' in response.text
     assert "hx-delete" not in response.text
 
 
@@ -259,26 +259,26 @@ def test_search_result_buttons_never_target_wishlist_directly(client: TestClient
 def test_wishlist_shows_mark_owned_button_when_not_owned(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist")
-    assert 'hx-post="/ui/movies/1/owned"' in response.text
+    assert 'hx-post="/ui/media-items/1/owned"' in response.text
     assert 'hx-vals=\'{"owned": true}\'' in response.text
 
 
 def test_ui_toggle_owned_marks_and_unmarks(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
-    mark_response = client.post("/ui/movies/1/owned", data={"owned": "true"})
+    mark_response = client.post("/ui/media-items/1/owned", data={"owned": "true"})
     assert mark_response.status_code == 200
     assert 'hx-vals=\'{"owned": false}\'' in mark_response.text
 
     wishlist = client.get("/wishlist")
     assert 'hx-vals=\'{"owned": false}\'' in wishlist.text
 
-    unmark_response = client.post("/ui/movies/1/owned", data={"owned": "false"})
+    unmark_response = client.post("/ui/media-items/1/owned", data={"owned": "false"})
     assert 'hx-vals=\'{"owned": true}\'' in unmark_response.text
 
 
@@ -286,7 +286,7 @@ def test_wishlist_shows_poster_image_when_poster_path_present(client: TestClient
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     details = {"id": 1, "title": "Has Poster", "release_date": "2020-01-01", "poster_path": "/p.jpg"}
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
-    client.post("/movies", json={"tmdb_id": 1})
+    client.post("/media-items", json={"tmdb_id": 1})
 
     response = client.get("/wishlist")
     assert '<img class="poster" src="/posters/p.jpg"' in response.text
@@ -297,7 +297,7 @@ def test_wishlist_shows_placeholder_when_no_poster_path(client: TestClient, monk
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     details = {"id": 2, "title": "No Poster", "release_date": "2020-01-01", "poster_path": None}
     monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
-    client.post("/movies", json={"tmdb_id": 2})
+    client.post("/media-items", json={"tmdb_id": 2})
 
     response = client.get("/wishlist")
     assert '<div class="poster-placeholder">No Poster</div>' in response.text
@@ -357,7 +357,7 @@ def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
 
-    add_response = client.post("/ui/movies", data={"tmdb_id": 693134})
+    add_response = client.post("/ui/media-items", data={"tmdb_id": 693134})
     assert add_response.status_code == 200
     # The add response includes an out-of-band update flipping the search card too.
     assert 'id="search-result-693134"' in add_response.text
@@ -368,7 +368,7 @@ def test_add_then_search_shows_remove_button(client: TestClient, monkeypatch):
     assert "Dune: Part Two" in add_response.text
 
     search_response = client.get("/ui/search", params={"query": "Dune"})
-    assert 'hx-delete="/ui/movies/1"' in search_response.text
+    assert 'hx-delete="/ui/media-items/1"' in search_response.text
     assert "hx-post" not in search_response.text
 
 
@@ -376,28 +376,28 @@ def test_delete_then_search_shows_add_button_again(client: TestClient, monkeypat
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
 
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
-    delete_response = client.delete("/ui/movies/1")
+    delete_response = client.delete("/ui/media-items/1")
     assert delete_response.status_code == 200
     assert 'id="search-result-693134"' in delete_response.text
-    assert 'hx-post="/ui/movies"' in delete_response.text
+    assert 'hx-post="/ui/media-items"' in delete_response.text
     assert '<div id="wishlist" hx-swap-oob="innerHTML">' in delete_response.text
 
     search_response = client.get("/ui/search", params={"query": "Dune"})
-    assert 'hx-post="/ui/movies"' in search_response.text
+    assert 'hx-post="/ui/media-items"' in search_response.text
     assert "hx-delete" not in search_response.text
 
 
 def test_add_from_search_then_wishlist_page_renders_cleanly(client: TestClient, monkeypatch):
     """Adding a movie from the Search page updates the wishlist via an
-    out-of-band swap containing plain _movie_list.html markup. Confirms that
+    out-of-band swap containing plain _media_items.html markup. Confirms that
     fragment never leaks search-result-item markup (ids, hx-swap-oob) into
     the wishlist page's own rendering afterward."""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
 
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist")
     assert response.status_code == 200
@@ -415,7 +415,7 @@ def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: T
     this same page, unlike the Add/Remove buttons which are reused elsewhere.)"""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/movies", data={"tmdb_id": 693134})
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
 
     response = client.get("/wishlist")
     match = re.search(r'<button[^>]*>Remove</button>', response.text)
