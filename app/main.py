@@ -10,24 +10,27 @@ it's just a no-op until a real client exists to configure.
 TODO 36: surface MediaItem.owned/in_library as badges on wishlist cards in
 app/web.py's templates. Distinct from TODO 55's movie-vs-TV badge, though
 they could share implementation effort if built around the same time.
-TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
+TODO 38: Plex client implementing app.library.LibraryClient (has_item),
 constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
 when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
 "tmdb://<id>"), falling back to title/year. Verify exact Plex API
 endpoints/response shapes against current docs during implementation.
-Testable against a real local Plex server today.
+Testable against a real local Plex server today. has_item already takes a
+media_type param, so even if this first pass only implements the movie
+branch, TODO 52 (TV matching) can be a follow-on rather than needing an
+interface change later.
 TODO 41: Jellyfin client implementing the same app.library.LibraryClient
 interface as TODO 38, constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
 matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
 exists. Plugs into the existing check_library job automatically, same as
 TODO 38 - no separate wiring needed.
-TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series, once
-TODO 50 lets a MediaItem actually have media_type="tv". Plex/Jellyfin
-each keep TV libraries in separate sections/views from movies (Plex's
-"show" section type vs "movie"; Jellyfin's TV vs Movies library), so each
-client's library scan needs to look in the right place based on the
-item's media_type rather than assuming movie sections only.
+TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series - the
+has_item interface (app/library.py) already carries media_type, so this
+is about the actual client implementations looking in the right library
+sections, not an interface change. Plex/Jellyfin each keep TV libraries
+separate from movies (Plex's "show" section type vs "movie"; Jellyfin's TV
+vs Movies library).
 TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.

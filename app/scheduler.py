@@ -52,7 +52,7 @@ def _check_library(session: Session | None = None) -> None:
     try:
         for movie in services.list_media_items(session):
             in_library = library.check_in_library(
-                clients, tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year
+                clients, tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year, media_type=movie.media_type
             )
             if in_library != movie.in_library:
                 movie.in_library = in_library
