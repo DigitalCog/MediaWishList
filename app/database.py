@@ -4,10 +4,10 @@ Database engine and session handling.
 Uses SQLite via SQLModel. The database file lives under /config so it can be
 mounted as a persistent volume in Docker (e.g. -v /mnt/user/appdata/wishlist:/config).
 
-Schema changes are managed by Alembic (TODO 43) rather than
-SQLModel.metadata.create_all - see migrations/ (env.py + versions/) at the
-repo root and run_migrations below. init_db calls alembic upgrade head on
-every startup, which both creates a fresh DB's tables and brings an
+Schema changes are managed by Alembic rather than SQLModel.metadata.create_all
+- see migrations/ (env.py + versions/) at the repo root, run_migrations
+below, and docs/Database-Migrations.md. init_db calls alembic upgrade head
+on every startup, which both creates a fresh DB's tables and brings an
 existing one's schema up to date.
 """
 import os
@@ -27,15 +27,15 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_FILENAME = os.getenv("DB_FILENAME", "movies.db")
 DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
 
-# TODO 24: scheduled backups (app.scheduler._backup_database) land here,
-# under the same persistent volume as the DB itself rather than ASSET_DIR -
-# unlike posters, a backup is exactly the data worth protecting.
+# Scheduled backups (app.scheduler._backup_database) land here, under the
+# same persistent volume as the DB itself rather than ASSET_DIR - unlike
+# posters, a backup is exactly the data worth protecting. See
+# docs/Backups.md for the manual restore procedure.
 #
-# TODO 46: there's no restore path for these backups at all - a user whose
-# DB gets corrupted has to figure out on their own that they need to stop
-# the container, copy a .bak file from here over DB_FILENAME, and restart.
-# Needs either a documented manual procedure (README) or a small restore
-# script/CLI command.
+# TODO 46: no restore *command* exists - restoring means manually stopping
+# the container, copying a .bak file from here over DB_FILENAME, and
+# restarting (documented in docs/Backups.md). A small restore script/CLI
+# command would remove the manual steps.
 BACKUP_DIR = DATA_DIR / "backups"
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 

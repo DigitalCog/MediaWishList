@@ -21,9 +21,9 @@ TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
-SQLite backup job (TODO 24) and the Plex check (TODO 38) both already run
-on the shared interval with no way to disable just one; Jellyfin (TODO 41)
-will plug into the same job once it exists, same gap.
+SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
+already run on the shared interval with no way to disable just one;
+Jellyfin (TODO 41) will plug into the same job once it exists, same gap.
 TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
 misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
 host) fails silently - app.plex.PlexClient logs the error server-side and
@@ -250,8 +250,8 @@ def ui_add_media_item(
 def ui_watch_providers(item_id: int, session: Session = Depends(get_session)):
     """Lazily loaded on click (see the "Where to watch?" button in
     _media_items.html) rather than on every wishlist page load - a live
-    TMDB call per movie would violate the local-first principle posters.py
-    established (TODO 27/29)."""
+    TMDB call per movie would violate posters.py's local-first principle
+    (docs/Posters.md)."""
     providers = services.get_watch_providers(item_id, session)
     html = templates.get_template("_watch_providers.html").render(providers=providers)
     return HTMLResponse(html)

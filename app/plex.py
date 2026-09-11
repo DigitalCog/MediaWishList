@@ -4,9 +4,10 @@ Plain httpx against Plex's HTTP API - no plexapi dependency, matching the
 "thin client" style of app.tmdb.
 
 TODO 57: stop hitting Plex live on every "Add to wishlist" - go local-first
-instead, matching the posters.py principle (TODO 27). Direction (per user,
-2026-09-11): persist the library scan's result locally (e.g. a table of
-known tmdb_ids/title-years per configured server) rather than an
+instead, matching posters.py's local-first caching (docs/Posters.md).
+Direction (per user, 2026-09-11): persist the library scan's result
+locally (e.g. a table of known tmdb_ids/title-years per configured
+server) rather than an
 in-memory/TTL cache on PlexClient. Adding an item checks that local
 snapshot only - no live Plex call, no added latency, works even if Plex is
 briefly unreachable. app.scheduler's existing check_library job (or a

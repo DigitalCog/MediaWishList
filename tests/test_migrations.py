@@ -1,8 +1,8 @@
 """
-Tests for the Alembic-based migration runner (app.database.run_migrations,
-TODO 43). Uses a real file-backed SQLite engine, not the in-memory
-StaticPool engine tests/conftest.py uses elsewhere - this specifically
-exercises on-disk CREATE TABLE / ALTER TABLE behavior.
+Tests for the Alembic-based migration runner (app.database.run_migrations -
+see docs/Database-Migrations.md). Uses a real file-backed SQLite engine,
+not the in-memory StaticPool engine tests/conftest.py uses elsewhere - this
+specifically exercises on-disk CREATE TABLE / ALTER TABLE behavior.
 """
 from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session
@@ -43,10 +43,10 @@ def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
 
 
 def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
-    """Reproduces the incidents that motivated TODO 43: a DB created before
-    vote_average/asset_dir existed - and, discovered while building this
-    fix, one predating owned/in_library too (this repo's own local dev DB
-    was still on that older schema)."""
+    """Reproduces the incidents that motivated moving to Alembic: a DB
+    created before vote_average/asset_dir existed - and, discovered while
+    building this fix, one predating owned/in_library too (this repo's own
+    local dev DB was still on that older schema)."""
     engine = create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
 
     with engine.begin() as conn:

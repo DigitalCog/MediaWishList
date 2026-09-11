@@ -3,8 +3,9 @@ Background scheduler for periodic jobs: a heartbeat proving the scheduler
 runs on schedule inside the container, check_library, which re-checks each
 wishlisted movie against whatever Plex/Jellyfin clients are configured
 (app.library.get_configured_clients) and updates MediaItem.in_library, and
-backup_database (TODO 24), a timestamped copy of the SQLite file - cheap
-insurance for a self-hosted single-file database. Jobs open their own
+backup_database, a timestamped copy of the SQLite file - cheap insurance
+for a self-hosted single-file database (see docs/Backups.md). Jobs open
+their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
 
@@ -68,7 +69,8 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
     name, then deletes all but the `retention` most recent backups so this
     doesn't grow unbounded. shutil.copy2 isn't transactionally safe against a
     write mid-copy, but that's an acceptable risk for a "cheap insurance"
-    feature (TODO 24) rather than a guaranteed-consistent backup strategy."""
+    feature rather than a guaranteed-consistent backup strategy (see
+    docs/Backups.md)."""
     db_path = database.DATA_DIR / database.DB_FILENAME
     timestamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%S%f")
     backup_path = database.BACKUP_DIR / f"{database.DB_FILENAME}.{timestamp}.bak"
