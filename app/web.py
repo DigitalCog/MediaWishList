@@ -28,10 +28,10 @@ TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
 misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
 host) fails silently - app.plex.PlexClient logs the error server-side and
 just returns an empty library, which looks identical to "Plex not
-configured at all" from the user's side. Settings page would be the
-natural home for a "Plex: Connected / Error / Not configured" indicator,
-probably by exposing a lightweight connectivity-check method on
-LibraryClient rather than overloading has_item for it.
+configured at all" from the user's side. Goes on the Settings page (per
+user, 2026-09-11) - a "Plex: Connected / Error / Not configured"
+indicator, probably by exposing a lightweight connectivity-check method
+on LibraryClient rather than overloading has_item for it.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
