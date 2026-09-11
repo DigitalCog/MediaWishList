@@ -3,22 +3,26 @@ Plex library client implementing app.library.LibraryClient (TODO 38).
 Plain httpx against Plex's HTTP API - no plexapi dependency, matching the
 "thin client" style of app.tmdb.
 
-TODO 57: the movie index is rebuilt from scratch on every PlexClient
-instance, and app.library.get_configured_clients() constructs a fresh
-instance on every call - originally just a per-scheduled-run cost, but
-app.services.create_media_item now also calls it on every single "Add to
-wishlist" (to set in_library immediately - TODO 38 follow-up), so a
-library with many movie sections now pays a full Plex re-scan (1 request
-for sections + 1 per movie-type section) on every add, not just once per
-scheduler_interval_minutes. Worth caching the built index across calls
-(e.g. module-level, with a short TTL) rather than per-instance only.
+TODO 57: stop hitting Plex live on every "Add to wishlist" - go local-first
+instead, matching the posters.py principle (TODO 27). Direction (per user,
+2026-09-11): persist the library scan's result locally (e.g. a table of
+known tmdb_ids/title-years per configured server) rather than an
+in-memory/TTL cache on PlexClient. Adding an item checks that local
+snapshot only - no live Plex call, no added latency, works even if Plex is
+briefly unreachable. app.scheduler's existing check_library job (or a
+dedicated refresh job) becomes the only thing that actually calls Plex,
+periodically refreshing the local snapshot; check_library itself would
+then also just diff MediaItem rows against the snapshot instead of
+calling has_item per item. Maybe/nice-to-have, not the priority: a
+Plex webhook or other push-based API as a supplementary trigger to refresh
+sooner than the next scheduled interval - still local-first, Plex's API
+as a fallback/accelerant rather than the thing every add depends on.
 TODO 58: only the modern Guid array ("tmdb://<id>") is read for TMDB
-matching. Libraries still using Plex's legacy metadata agent (pre-"New
-Plex Movie Agent") don't populate Guid at all - only a differently
-formatted singular guid field - so those items silently fall through to
-the title/year fallback match instead. Not observed against the one real
-server this was tested against (see TODO 38), but a known gap for
-libraries that haven't been migrated to the modern agent.
+matching; Plex's legacy metadata agent (pre-"New Plex Movie Agent") only
+populated a differently-formatted singular guid field instead. Per user
+(2026-09-11): legacy agents aren't really in use anymore, so this may not
+be a real-world concern - flagged here rather than fixed, revisit if it
+ever actually comes up rather than treating it as a real gap to close.
 """
 import logging
 
