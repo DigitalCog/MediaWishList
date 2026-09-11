@@ -10,16 +10,17 @@ from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_I
 
 
 class MediaItem(SQLModel, table=True):
-    """A wishlisted title - a movie today, optionally a TV series once TODO
-    50/51/52 wire up TV search/add and Plex/Jellyfin TV matching. All fields
-    below are shared between both; media_type is the only thing that tells
-    them apart, since nothing here is movie- or TV-specific yet."""
+    """A wishlisted title - a movie or a TV series (TODO 50/51 wired up TV
+    search/add). All fields below are shared between both; media_type is
+    the only thing that tells them apart, since nothing here is movie- or
+    TV-specific yet. Plex/Jellyfin TV matching (TODO 52) hasn't landed, so
+    a TV item's in_library never becomes True on its own yet."""
 
     id: int | None = Field(default=None, primary_key=True)
     title: str
     year: int | None = None
-    # "movie" or "tv" - always "movie" for now. Nothing can create a "tv"
-    # entry until TODO 50 (app/tmdb.py) adds a TMDB TV client.
+    # "movie" or "tv" - set via the Search page's media-type filter or
+    # POST .../media-items's media_type field (TODO 50/51).
     media_type: str = "movie"
     tmdb_id: int | None = None
     poster_path: str | None = None
@@ -31,8 +32,9 @@ class MediaItem(SQLModel, table=True):
     # app.services.set_media_formats rejects a non-empty list on an unowned
     # item, and set_owned(owned=False) clears this back to [].
     media_formats: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
-    # Automatic - set by a future Plex/Jellyfin library check (TODO 38/41),
-    # never toggled directly. Always False until those checks exist.
+    # Automatic - set by the Plex/Jellyfin library check (TODO 38, done for
+    # Plex/movies; TODO 41/52 for Jellyfin/TV), never toggled directly.
+    # Stays False until a configured server actually reports the item present.
     in_library: bool = False
     added_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

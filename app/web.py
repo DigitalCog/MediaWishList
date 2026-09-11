@@ -21,8 +21,9 @@ TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
-SQLite backup job (TODO 24) already exists and is toggleable today;
-Plex/Jellyfin checks (TODO 38/41) still need their clients built first.
+SQLite backup job (TODO 24) and the Plex check (TODO 38) both already run
+on the shared interval with no way to disable just one; Jellyfin (TODO 41)
+will plug into the same job once it exists, same gap.
 TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
 misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
 host) fails silently - app.plex.PlexClient logs the error server-side and
@@ -38,9 +39,10 @@ Movies/TV/All dropdown filter as TODO 51's Search page. Likely reuses the
 same poster-grid components as Wishlist/Search (_media_items.html or a
 variant of it), showing each entry's media_formats (app.models.MediaItem,
 TODO 54) alongside it.
-TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library),
-once TODO 51 lets TV entries actually exist - nothing today visually
-distinguishes a MediaItem's media_type. Distinct from the owned/in_library
+TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
+TODO 51 already lets TV entries exist, but nothing visually distinguishes
+a MediaItem's media_type once someone actually adds one. Distinct from
+the owned/in_library
 status badges (_media_items.html - in_library's badge landed; owned
 already had the Mark Owned/Owned button), though this could share
 implementation effort with a future pass over those.

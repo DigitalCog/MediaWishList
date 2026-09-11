@@ -3,25 +3,19 @@ Media Wishlist - main FastAPI application entry point.
 
 TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
-confirmed-in-library per entry). Broken into sub-TODOs 36, 38, 41 below.
-The scheduled library check (app/scheduler.py's check_library job) already
-runs every cycle via app.library.get_configured_clients/check_in_library -
-it's just a no-op until a real client exists to configure.
-TODO 38: Plex client implementing app.library.LibraryClient (has_item),
-constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
-when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
-"tmdb://<id>"), falling back to title/year. Verify exact Plex API
-endpoints/response shapes against current docs during implementation.
-Testable against a real local Plex server today. has_item already takes a
-media_type param, so even if this first pass only implements the movie
-branch, TODO 52 (TV matching) can be a follow-on rather than needing an
-interface change later.
+confirmed-in-library per entry). TODO 36 (owned/in_library badges) and
+TODO 38 (Plex client) are both done; TODO 41 (Jellyfin) below is what's
+left. The scheduled library check (app/scheduler.py's check_library job),
+plus the same check run immediately on add (app.services.create_media_item),
+now actually do something once PLEX_HOST/PLEX_PORT/PLEX_TOKEN are set -
+still a no-op only when neither Plex nor Jellyfin is configured.
 TODO 41: Jellyfin client implementing the same app.library.LibraryClient
-interface as TODO 38, constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
+interface as the Plex client (TODO 38, done - app/plex.py is the reference
+implementation to mirror), constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
 matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
-exists. Plugs into the existing check_library job automatically, same as
-TODO 38 - no separate wiring needed.
+exists. Plugs into the existing check_library job (and the on-add check)
+automatically, same as Plex - no separate wiring needed.
 TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series - the
 has_item interface (app/library.py) already carries media_type, so this
 is about the actual client implementations looking in the right library
@@ -32,11 +26,15 @@ TODO 13: "Complete Collection" feature — use TMDB's belongs_to_collection
 data to show whether every entry in a franchise/collection is on the
 wishlist and prompt to add the missing ones.
 TODO 14: extend "Complete Collection" (TODO 13) to check actual Plex/Jellyfin
-library ownership of the complete collection once TODO 3 exists, not just
-wishlist membership.
+library ownership of the complete collection, not just wishlist membership
+- doable for movies today via TODO 38's Plex client, TV entries still need
+TODO 52.
 TODO 21 (optional/nice-to-have, not core): notify (e.g. webhook to
 ntfy/Discord) when a wishlisted movie is detected in the Plex/Jellyfin
-library once TODO 3 exists, instead of requiring a manual check.
+library, instead of requiring a manual check - Plex detection itself
+already exists (TODO 38) and already runs on add/on schedule, this is
+just about pushing a notification at that moment instead of only
+updating in_library silently.
 TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
@@ -48,9 +46,9 @@ Auth provider/method still undecided; placeholder until scoped out.
 TODO 42: toggleable wishlist filter to exclude owned entries. A movie can be
 in any of four states independent of each other: wishlisted only, owned
 physically but not in Plex/Jellyfin, in Plex/Jellyfin but no physical copy,
-or both — MediaItem.owned and MediaItem.in_library are separate booleans (see TODO
-3/36/38/41) so the filter needs its own toggle rather than assuming
-owned == in_library.
+or both — MediaItem.owned and MediaItem.in_library are separate booleans
+(owned is manually set; in_library is Plex/Jellyfin-detected, TODO 3/38/41)
+so the filter needs its own toggle rather than assuming owned == in_library.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -130,7 +128,8 @@ def get_watch_providers(item_id: int, session: Session = Depends(get_session)):
 @app.patch("/media-items/{item_id}/owned", response_model=MediaItem)
 def set_owned(item_id: int, body: MediaItemOwnedUpdate, session: Session = Depends(get_session)):
     """Manually flags whether a wishlisted movie has been bought, independent
-    of in_library (which is only ever set by a future automatic library check)."""
+    of in_library (which is only ever set automatically, by the Plex/Jellyfin
+    library check - TODO 38/41)."""
     return services.set_owned(item_id, body.owned, session)
 
 
