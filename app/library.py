@@ -5,6 +5,9 @@ scheduled library check can treat both the same way, movie or TV alike
 """
 from typing import Protocol
 
+from app.config import PLEX_TOKEN, PLEX_URL
+from app.plex import PlexClient
+
 
 class LibraryClient(Protocol):
     def has_item(self, *, tmdb_id: int | None, title: str, year: int | None, media_type: str) -> bool:
@@ -29,7 +32,10 @@ def check_in_library(
 
 def get_configured_clients() -> list[LibraryClient]:
     """Builds the list of LibraryClients from whichever media servers are
-    configured (app.config.PLEX_URL/PLEX_TOKEN, JELLYFIN_URL/JELLYFIN_API_KEY).
-    Always empty for now - TODO 38 (Plex) and TODO 41 (Jellyfin) will add
-    their client classes and construct them here once they exist."""
-    return []
+    configured (PLEX_URL/PLEX_TOKEN, JELLYFIN_URL/JELLYFIN_API_KEY). Each
+    media server is independent - Jellyfin (TODO 41) isn't built yet, so
+    only Plex can ever be configured today."""
+    clients: list[LibraryClient] = []
+    if PLEX_URL and PLEX_TOKEN:
+        clients.append(PlexClient(PLEX_URL, PLEX_TOKEN))
+    return clients
