@@ -8,7 +8,8 @@ The scheduled library check (app/scheduler.py's check_library job) already
 runs every cycle via app.library.get_configured_clients/check_in_library -
 it's just a no-op until a real client exists to configure.
 TODO 36: surface MediaItem.owned/in_library as badges on wishlist cards in
-app/web.py's templates.
+app/web.py's templates. Distinct from TODO 55's movie-vs-TV badge, though
+they could share implementation effort if built around the same time.
 TODO 38: Plex client implementing app.library.LibraryClient (has_movie),
 constructed in app.library.get_configured_clients from PLEX_URL/PLEX_TOKEN
 when both are set. Match on TMDB ID first (Plex's Guid entries, formatted
