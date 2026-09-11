@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>MediaWishList</Name>
+  <Repository>ghcr.io/digitalcog/mediawishlist:latest</Repository>
+  <Registry>https://github.com/DigitalCog/MediaWishList/pkgs/container/mediawishlist</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/DigitalCog/MediaWishList/issues</Support>
+  <Project>https://github.com/DigitalCog/MediaWishList</Project>
+  <Overview>A Plex/Jellyfin movie wishlist manager. Search TMDB and add titles to your wishlist.</Overview>
+  <Category>MediaApp:Video Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8000]/docs</WebUI>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI Port" Target="8000" Default="8000" Mode="tcp" Description="Port for the web UI/API" Type="Port" Display="always" Required="true" Mask="false">8000</Config>
+  <Config Name="Config Path" Target="/config" Default="/mnt/user/appdata/mediawishlist" Mode="rw" Description="Persistent storage for the SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/mediawishlist</Config>
+  <Config Name="Posters Path" Target="/assets" Default="/mnt/user/mediawishlist-posters" Mode="rw" Description="Storage for cached poster images. Just a disposable image cache (re-downloadable from TMDB), so this can point at any share - it doesn't need to live on the appdata share with the database." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/mediawishlist-posters</Config>
+  <Config Name="TMDB API Key" Target="TMDB_API_KEY" Default="" Mode="" Description="API key from https://www.themoviedb.org/settings/api, used to look up movie metadata" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+</Container>

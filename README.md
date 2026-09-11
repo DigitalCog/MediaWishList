@@ -1,5 +1,5 @@
-# MoviesWishList
-A Plex and Jellyfin movie manager for wishlisting movies
+# MediaWishList
+A Plex and Jellyfin manager for wishlisting movies
 
 ## Configuration
 
@@ -34,8 +34,8 @@ from TMDB, not data worth backing up alongside the database.
 **Docker, without Compose:**
 
 ```
-docker build -t movieswishlist .
-docker run -p 8000:8000 --env-file .env -v ./config:/config -v ./assets:/assets movieswishlist
+docker build -t mediawishlist .
+docker run -p 8000:8000 --env-file .env -v ./config:/config -v ./assets:/assets mediawishlist
 ```
 
 **Locally, for development:**
@@ -76,7 +76,7 @@ autogenerate is a starting point, not a guarantee.
 ## Unraid
 
 A Community Applications template lives at
-[`unraid-templates/movieswishlist.xml`](unraid-templates/movieswishlist.xml),
+[`unraid-templates/mediawishlist.xml`](unraid-templates/mediawishlist.xml),
 pointing at the image published by `.github/workflows/publish.yml` on every
 push to `main`. It exposes `TMDB_API_KEY` as a required template variable
 (get a key at https://www.themoviedb.org/settings/api), the WebUI port, a
@@ -87,6 +87,6 @@ necessarily the appdata share used for `/config`.
 
 To use it before it's submitted to the public CA feed: in Unraid, go to
 **Docker → Add Container**, switch to template mode, and paste the raw URL
-to `movieswishlist.xml` from this repo — or add this repo's
+to `mediawishlist.xml` from this repo — or add this repo's
 `unraid-templates/` folder as a Template Repository in the Community
 Applications plugin settings.
