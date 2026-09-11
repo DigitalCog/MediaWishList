@@ -2,6 +2,23 @@
 Plex library client implementing app.library.LibraryClient (TODO 38).
 Plain httpx against Plex's HTTP API - no plexapi dependency, matching the
 "thin client" style of app.tmdb.
+
+TODO 57: the movie index is rebuilt from scratch on every PlexClient
+instance, and app.library.get_configured_clients() constructs a fresh
+instance on every call - originally just a per-scheduled-run cost, but
+app.services.create_media_item now also calls it on every single "Add to
+wishlist" (to set in_library immediately - TODO 38 follow-up), so a
+library with many movie sections now pays a full Plex re-scan (1 request
+for sections + 1 per movie-type section) on every add, not just once per
+scheduler_interval_minutes. Worth caching the built index across calls
+(e.g. module-level, with a short TTL) rather than per-instance only.
+TODO 58: only the modern Guid array ("tmdb://<id>") is read for TMDB
+matching. Libraries still using Plex's legacy metadata agent (pre-"New
+Plex Movie Agent") don't populate Guid at all - only a differently
+formatted singular guid field - so those items silently fall through to
+the title/year fallback match instead. Not observed against the one real
+server this was tested against (see TODO 38), but a known gap for
+libraries that haven't been migrated to the modern agent.
 """
 import logging
 
