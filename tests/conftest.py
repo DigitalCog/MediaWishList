@@ -17,8 +17,21 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
+from app import library
 from app.database import get_session
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def _no_real_library_clients(monkeypatch):
+    """Tests must never depend on a real Plex/Jellyfin server being
+    reachable - .env commonly holds real PLEX_HOST/PLEX_TOKEN for local
+    manual testing (see app/plex.py), and library.get_configured_clients()
+    reads them directly, so without this every test that adds a wishlist
+    item would otherwise try to hit that real server. Tests that actually
+    exercise library-check behavior override this themselves via their own
+    monkeypatch.setattr(library, "get_configured_clients", ...)."""
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [])
 
 
 @pytest.fixture(name="session")

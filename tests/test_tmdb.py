@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app import tmdb
+from app import library, tmdb
 from app.models import MediaItem
 
 
@@ -143,6 +143,67 @@ def test_add_tv_rejects_duplicate_tmdb_id(client: TestClient, monkeypatch):
 
     response = client.post("/media-items", json={"tmdb_id": 1396, "media_type": "tv"})
     assert response.status_code == 409
+
+
+class FakeLibraryClient:
+    def __init__(self, has_it: bool):
+        self.has_it = has_it
+        self.calls = []
+
+    def has_item(self, *, tmdb_id, title, year, media_type) -> bool:
+        self.calls.append({"tmdb_id": tmdb_id, "title": title, "year": year, "media_type": media_type})
+        return self.has_it
+
+
+def test_add_movie_checks_library_immediately_and_sets_in_library_true(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 693134, "title": "Dune: Part Two", "release_date": "2024-02-27"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    client_fake = FakeLibraryClient(has_it=True)
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [client_fake])
+
+    response = client.post("/media-items", json={"tmdb_id": 693134})
+    assert response.status_code == 201
+    assert response.json()["in_library"] is True
+    assert client_fake.calls == [
+        {"tmdb_id": 693134, "title": "Dune: Part Two", "year": 2024, "media_type": "movie"}
+    ]
+
+
+def test_add_movie_sets_in_library_false_when_not_found_in_any_configured_client(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 693134, "title": "Dune: Part Two", "release_date": "2024-02-27"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [FakeLibraryClient(has_it=False)])
+
+    response = client.post("/media-items", json={"tmdb_id": 693134})
+    assert response.json()["in_library"] is False
+
+
+def test_add_movie_sets_in_library_false_when_no_clients_configured(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 693134, "title": "Dune: Part Two", "release_date": "2024-02-27"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [])
+
+    response = client.post("/media-items", json={"tmdb_id": 693134})
+    assert response.json()["in_library"] is False
+
+
+def test_add_tv_checks_library_with_tv_media_type(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    details = {"id": 1396, "name": "Breaking Bad", "first_air_date": "2008-01-20"}
+    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, details))
+    client_fake = FakeLibraryClient(has_it=True)
+    monkeypatch.setattr(library, "get_configured_clients", lambda: [client_fake])
+
+    response = client.post("/media-items", json={"tmdb_id": 1396, "media_type": "tv"})
+    assert response.json()["in_library"] is True
+    assert client_fake.calls == [
+        {"tmdb_id": 1396, "title": "Breaking Bad", "year": 2008, "media_type": "tv"}
+    ]
 
 
 def test_add_movie_and_tv_with_same_tmdb_id_can_coexist(client: TestClient, monkeypatch):
