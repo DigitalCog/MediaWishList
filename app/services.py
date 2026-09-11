@@ -5,7 +5,7 @@ UI (app/web.py), so both talk to the database the same way.
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app import posters, scheduler, tmdb
+from app import library, posters, scheduler, tmdb
 from app.config import ASSET_DIR, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
 from app.models import Settings, MediaItem
@@ -75,6 +75,17 @@ def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
         fields = _movie_fields_from_tmdb(details)
 
     db_item = MediaItem(tmdb_id=details["id"], media_type=item.media_type, **fields)
+    # Checked immediately rather than waiting for the next scheduled
+    # check_library run (app/scheduler.py) - otherwise a freshly-added item
+    # sits at in_library=False for up to scheduler_interval_minutes even
+    # when it's already in a configured Plex/Jellyfin library.
+    db_item.in_library = library.check_in_library(
+        library.get_configured_clients(),
+        tmdb_id=db_item.tmdb_id,
+        title=db_item.title,
+        year=db_item.year,
+        media_type=db_item.media_type,
+    )
 
     session.add(db_item)
     session.commit()
