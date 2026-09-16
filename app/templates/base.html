@@ -379,6 +379,34 @@
             width: auto;
         }
 
+        .job-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 1rem;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .job-row:last-child { border-bottom: none; }
+
+        .job-row-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-left: auto;
+        }
+
+        .job-row-controls input[type="number"] {
+            width: 4.5rem;
+            padding: 0.35rem 0.5rem;
+        }
+
+        .job-next-run {
+            font-size: 0.78rem;
+            min-width: 11rem;
+        }
+
         .plex-status {
             max-width: 420px;
             margin-bottom: 1.5rem;

@@ -76,3 +76,7 @@ class Settings(SQLModel, table=True):
     # Scheduler job ids the user has paused (app.scheduler.TOGGLEABLE_JOBS)
     # - heartbeat is never in this list, it isn't user-toggleable.
     disabled_jobs: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    # check_library/backup_database's own cadence - independent of
+    # scheduler_interval_minutes, which now only drives heartbeat.
+    check_library_interval_minutes: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
+    backup_interval_hours: int = 24

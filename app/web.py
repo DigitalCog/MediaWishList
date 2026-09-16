@@ -147,6 +147,21 @@ templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
 JOB_LABELS = {"check_library": "Plex/Jellyfin library check", "backup_database": "Database backup"}
+# Per user: checkboxes alone weren't enough - each toggleable job also gets
+# its own interval field name + unit (minutes for the frequent library
+# check, hours for the once-a-day-ish backup) rather than sharing
+# scheduler_interval_minutes (heartbeat-only now) or a hardcoded cadence.
+JOB_INTERVAL_FIELDS = {
+    "check_library": {"field": "check_library_interval_minutes", "unit": "minutes"},
+    "backup_database": {"field": "backup_interval_hours", "unit": "hours"},
+}
+
+
+def _job_next_run_display(job_id: str) -> str:
+    next_run = scheduler.get_next_run_time(job_id)
+    if next_run is None:
+        return "Not scheduled"
+    return next_run.strftime("%Y-%m-%d %H:%M %Z")
 
 
 def _base_context(session: Session) -> dict:
@@ -330,6 +345,8 @@ def _settings_context(session: Session) -> dict:
         "asset_dir_locked": services.ASSET_DIR is not None,
         "toggleable_jobs": scheduler.TOGGLEABLE_JOBS,
         "job_labels": JOB_LABELS,
+        "job_interval_fields": JOB_INTERVAL_FIELDS,
+        "job_next_run": {job_id: _job_next_run_display(job_id) for job_id in scheduler.TOGGLEABLE_JOBS},
         **_base_context(session),
     }
 
@@ -353,6 +370,8 @@ def ui_update_settings(
     theme: str | None = Form(None),
     grid_density: str | None = Form(None),
     enabled_jobs: list[str] = Form([]),
+    check_library_interval_minutes: int | None = Form(None),
+    backup_interval_hours: int | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -369,6 +388,14 @@ def ui_update_settings(
         theme=theme if theme is not None else current.theme,
         grid_density=grid_density if grid_density is not None else current.grid_density,
         disabled_jobs=disabled_jobs,
+        check_library_interval_minutes=(
+            check_library_interval_minutes
+            if check_library_interval_minutes is not None
+            else current.check_library_interval_minutes
+        ),
+        backup_interval_hours=(
+            backup_interval_hours if backup_interval_hours is not None else current.backup_interval_hours
+        ),
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)

@@ -6,7 +6,13 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app import library, posters, scheduler, tmdb
-from app.config import ASSET_DIR, DEFAULT_NAV_ORDER, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
+from app.config import (
+    ASSET_DIR,
+    DEFAULT_NAV_ORDER,
+    DEFAULT_SCHEDULER_INTERVAL_MINUTES,
+    LOG_LEVEL,
+    SCHEDULER_INTERVAL_MINUTES,
+)
 from app.logging_config import set_log_level
 from app.models import Settings, MediaItem
 from app.schemas import MediaItemCreate
@@ -227,6 +233,8 @@ def update_settings(
     theme: str = "system",
     grid_density: str = "comfy",
     disabled_jobs: list[str] | None = None,
+    check_library_interval_minutes: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES,
+    backup_interval_hours: int = 24,
 ) -> Settings:
     if nav_order is None:
         nav_order = list(DEFAULT_NAV_ORDER)
@@ -261,6 +269,10 @@ def update_settings(
         raise HTTPException(
             status_code=422, detail=f"disabled_jobs may only contain {sorted(scheduler.TOGGLEABLE_JOBS)}"
         )
+    if check_library_interval_minutes < 1:
+        raise HTTPException(status_code=422, detail="check_library_interval_minutes must be at least 1")
+    if backup_interval_hours < 1:
+        raise HTTPException(status_code=422, detail="backup_interval_hours must be at least 1")
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -276,13 +288,16 @@ def update_settings(
     settings.theme = theme
     settings.grid_density = grid_density
     settings.disabled_jobs = disabled_jobs
+    settings.check_library_interval_minutes = check_library_interval_minutes
+    settings.backup_interval_hours = backup_interval_hours
     session.add(settings)
     session.commit()
     session.refresh(settings)
 
     set_log_level(log_level)
     scheduler.reschedule_heartbeat(scheduler_interval_minutes)
-    scheduler.reschedule_library_check(scheduler_interval_minutes)
+    scheduler.reschedule_library_check(check_library_interval_minutes)
+    scheduler.reschedule_backup(backup_interval_hours)
     # Last: reschedule_* above recomputes next_run_time unconditionally,
     # which would silently resume a paused job - set_disabled_jobs must run
     # after them to be the final word on each toggleable job's pause state.

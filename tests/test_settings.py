@@ -89,7 +89,6 @@ def test_update_settings_persists_and_applies(session, tmp_path):
     assert settings.asset_dir == str(tmp_path)
     assert logging.getLogger().level == logging.DEBUG
     assert scheduler.scheduler.get_job("heartbeat").trigger.interval.total_seconds() == 45 * 60
-    assert scheduler.scheduler.get_job("check_library").trigger.interval.total_seconds() == 45 * 60
     assert posters.ASSET_DIR == tmp_path
     assert posters.POSTER_DIR == tmp_path / "posters"
     assert posters.POSTER_DIR.exists()

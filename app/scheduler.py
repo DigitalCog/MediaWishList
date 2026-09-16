@@ -117,7 +117,12 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
     return backup_path
 
 
-def start_scheduler(interval_minutes: int, disabled_jobs: list[str] | None = None) -> None:
+def start_scheduler(
+    interval_minutes: int,
+    check_library_interval_minutes: int | None = None,
+    backup_interval_hours: int = 24,
+    disabled_jobs: list[str] | None = None,
+) -> None:
     scheduler.add_job(
         _heartbeat,
         trigger=IntervalTrigger(minutes=interval_minutes),
@@ -126,15 +131,17 @@ def start_scheduler(interval_minutes: int, disabled_jobs: list[str] | None = Non
     )
     scheduler.add_job(
         _check_library,
-        trigger=IntervalTrigger(minutes=interval_minutes),
+        # check_library_interval_minutes is its own field (TODO 25) - falls
+        # back to interval_minutes only when not given, e.g. by callers that
+        # don't care about it (tests mostly, real startup always passes
+        # settings.check_library_interval_minutes explicitly).
+        trigger=IntervalTrigger(minutes=check_library_interval_minutes or interval_minutes),
         id="check_library",
         replace_existing=True,
     )
-    # Fixed daily cadence, deliberately not tied to interval_minutes - backing
-    # up a SQLite file that often (default 60 min) would be excessive.
     scheduler.add_job(
         _backup_database,
-        trigger=IntervalTrigger(hours=24),
+        trigger=IntervalTrigger(hours=backup_interval_hours),
         id="backup_database",
         replace_existing=True,
     )
@@ -159,6 +166,18 @@ def reschedule_heartbeat(interval_minutes: int) -> None:
 
 def reschedule_library_check(interval_minutes: int) -> None:
     scheduler.reschedule_job("check_library", trigger=IntervalTrigger(minutes=interval_minutes))
+
+
+def reschedule_backup(interval_hours: int) -> None:
+    scheduler.reschedule_job("backup_database", trigger=IntervalTrigger(hours=interval_hours))
+
+
+def get_next_run_time(job_id: str) -> datetime | None:
+    """None both when the job is paused (TODO 25) and when it isn't
+    registered at all (e.g. the scheduler was never started) - the
+    Settings page renders either case as "Not scheduled"."""
+    job = scheduler.get_job(job_id)
+    return job.next_run_time if job else None
 
 
 def shutdown_scheduler() -> None:

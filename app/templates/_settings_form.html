@@ -11,10 +11,10 @@
             {% if log_level_locked %}<p class="muted">Set via the LOG_LEVEL environment variable.</p>{% endif %}
         </div>
         <div class="field">
-            <label for="scheduler_interval_minutes">Scheduler check interval (minutes)</label>
+            <label for="scheduler_interval_minutes">Heartbeat interval (minutes)</label>
             <input type="number" id="scheduler_interval_minutes" name="scheduler_interval_minutes" value="{{ settings.scheduler_interval_minutes }}" min="1"{% if scheduler_interval_locked %} disabled{% endif %}>
             {% if scheduler_interval_locked %}<p class="muted">Set via the SCHEDULER_INTERVAL_MINUTES environment variable.</p>{% endif %}
-            <p class="muted">Also controls how often the SQLite backup job runs.</p>
+            <p class="muted">Just a liveness log line - the jobs below run on their own schedules.</p>
         </div>
         <div class="field">
             <label for="asset_dir">Poster cache directory</label>
@@ -24,10 +24,18 @@
         <div class="field">
             <label>Scheduled jobs</label>
             {% for job_id in toggleable_jobs %}
-            <label class="checkbox-label">
-                <input type="checkbox" name="enabled_jobs" value="{{ job_id }}"{% if job_id not in settings.disabled_jobs %} checked{% endif %}>
-                {{ job_labels[job_id] }}
-            </label>
+            {% set interval = job_interval_fields[job_id] %}
+            <div class="job-row">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="enabled_jobs" value="{{ job_id }}"{% if job_id not in settings.disabled_jobs %} checked{% endif %}>
+                    {{ job_labels[job_id] }}
+                </label>
+                <div class="job-row-controls">
+                    <input type="number" name="{{ interval.field }}" value="{{ settings[interval.field] }}" min="1">
+                    <span class="muted">{{ interval.unit }}</span>
+                    <span class="muted job-next-run">Next run: {{ job_next_run[job_id] }}</span>
+                </div>
+            </div>
             {% endfor %}
         </div>
     </section>
