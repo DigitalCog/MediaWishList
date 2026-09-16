@@ -415,6 +415,37 @@ def test_ui_settings_updates_library_group_by(client: TestClient):
     assert '<option value="format" selected>' in response.text
 
 
+def test_sidebar_nav_links_are_draggable_with_stable_ids(client: TestClient):
+    """The drag-and-drop reorder feature is client-side (localStorage) with
+    no server-testable behavior of its own - this just pins the markup the
+    JS in base.html depends on: a #nav-links container wrapping the 4 main
+    links, each draggable with a stable data-nav-id the JS uses as its
+    persistence key. API Docs (nav-link-secondary) is deliberately excluded
+    - it stays fixed, not part of the reorderable set."""
+    response = client.get("/wishlist")
+    nav_links_match = re.search(r'<div id="nav-links">(.*?)</div>', response.text, re.DOTALL)
+    assert nav_links_match is not None
+    nav_links_html = nav_links_match.group(1)
+
+    for nav_id, href in [
+        ("wishlist", "/wishlist"),
+        ("library", "/library"),
+        ("search", "/search"),
+        ("settings", "/settings"),
+    ]:
+        assert f'data-nav-id="{nav_id}"' in nav_links_html
+        assert f'href="{href}"' in nav_links_html
+
+    assert 'data-nav-id="docs"' not in response.text
+    assert re.search(r'<a[^>]*nav-link-secondary[^>]*draggable', response.text) is None
+
+
+def test_sidebar_reorder_script_is_present(client: TestClient):
+    response = client.get("/wishlist")
+    assert "navOrder" in response.text
+    assert "dragstart" in response.text
+
+
 def test_sidebar_includes_library_link_between_wishlist_and_search(client: TestClient):
     response = client.get("/wishlist")
     assert (
