@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import database, library, main as main_module, scheduler
+from app import database, library, main as main_module, scheduler, web
 from app.database import get_session
 from app.main import app
 
@@ -83,13 +83,24 @@ def live_server(tmp_path, monkeypatch):
     database.engine/main.engine/scheduler.engine are three separate names
     each bound via `from app.database import engine` at their own module's
     import time - each needs patching individually; patching database.engine
-    alone leaves the other two pointing at the original real engine."""
+    alone leaves the other two pointing at the original real engine.
+
+    Also blanks web.PLEX_URL/PLEX_TOKEN: unlike client_fixture's tests, this
+    fixture runs the app's real lifespan and a real browser really loads
+    /settings, whose Plex status indicator (hx-trigger="load") would
+    otherwise fire a live request against whatever real Plex server .env
+    happens to have configured on the machine running the tests - the
+    same real-server risk _no_real_library_clients guards against for
+    library.get_configured_clients(), just via a different code path
+    (app.web reads PLEX_URL/TOKEN directly, not through that function)."""
     temp_engine = create_engine(
         f"sqlite:///{tmp_path / 'e2e.db'}", connect_args={"check_same_thread": False}
     )
     monkeypatch.setattr(database, "engine", temp_engine)
     monkeypatch.setattr(main_module, "engine", temp_engine)
     monkeypatch.setattr(scheduler, "engine", temp_engine)
+    monkeypatch.setattr(web, "PLEX_URL", None)
+    monkeypatch.setattr(web, "PLEX_TOKEN", None)
 
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")

@@ -49,3 +49,52 @@ def test_sidebar_links_do_not_have_draggable_attribute_in_browser(page, live_ser
     nav_links = page.locator("#nav-links a")
     for i in range(4):
         expect(nav_links.nth(i)).not_to_have_attribute("draggable", "true")
+
+
+def test_theme_select_applies_live_before_save(page, live_server):
+    """Per user: changing the Theme dropdown should be visible immediately
+    (to "test" it), not only after Save - Save is what makes it stick
+    across reloads/other pages, not what makes it visible at all."""
+    page.goto(f"{live_server}/settings")
+    html = page.locator("html")
+    expect(html).not_to_have_attribute("data-theme", "dark")
+
+    page.select_option("#theme", "dark")
+    expect(html).to_have_attribute("data-theme", "dark")
+
+    page.select_option("#theme", "light")
+    expect(html).to_have_attribute("data-theme", "light")
+
+    page.select_option("#theme", "system")
+    expect(html).not_to_have_attribute("data-theme", "light")
+    expect(html).not_to_have_attribute("data-theme", "dark")
+
+
+def test_theme_selection_persists_after_save_and_reload(page, live_server):
+    page.goto(f"{live_server}/settings")
+    page.select_option("#theme", "dark")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+
+def test_grid_density_select_applies_live_before_save(page, live_server):
+    page.goto(f"{live_server}/settings")
+    body = page.locator("body")
+    expect(body).not_to_have_class("density-compact")
+
+    page.select_option("#grid_density", "compact")
+    expect(body).to_have_class("density-compact")
+
+    page.select_option("#grid_density", "comfy")
+    expect(body).not_to_have_class("density-compact")
+
+
+def test_grid_density_selection_persists_after_save_and_reload(page, live_server):
+    page.goto(f"{live_server}/settings")
+    page.select_option("#grid_density", "compact")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    expect(page.locator("body")).to_have_class("density-compact")

@@ -519,6 +519,38 @@
 
         document.addEventListener("DOMContentLoaded", initDragLists);
         document.body.addEventListener("htmx:afterSwap", initDragLists);
+
+        // Live preview for the Theme/Grid density selects (TODO 15/16) -
+        // applies the choice immediately so the user can see it before
+        // committing, but only in this page's DOM (no localStorage/cookie).
+        // Nothing is persisted until Save; navigating away without saving
+        // means the next page load renders from the actual stored setting,
+        // so an unsaved preview simply disappears rather than needing to be
+        // explicitly reverted.
+        function initSettingsPreview() {
+            var themeSelect = document.getElementById("theme");
+            if (themeSelect && !themeSelect.dataset.previewBound) {
+                themeSelect.dataset.previewBound = "true";
+                themeSelect.addEventListener("change", function () {
+                    if (this.value === "system") {
+                        delete document.documentElement.dataset.theme;
+                    } else {
+                        document.documentElement.dataset.theme = this.value;
+                    }
+                });
+            }
+
+            var densitySelect = document.getElementById("grid_density");
+            if (densitySelect && !densitySelect.dataset.previewBound) {
+                densitySelect.dataset.previewBound = "true";
+                densitySelect.addEventListener("change", function () {
+                    document.body.classList.toggle("density-compact", this.value === "compact");
+                });
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", initSettingsPreview);
+        document.body.addEventListener("htmx:afterSwap", initSettingsPreview);
     </script>
 </body>
 </html>
