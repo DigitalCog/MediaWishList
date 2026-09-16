@@ -415,35 +415,88 @@ def test_ui_settings_updates_library_group_by(client: TestClient):
     assert '<option value="format" selected>' in response.text
 
 
-def test_sidebar_nav_links_are_draggable_with_stable_ids(client: TestClient):
-    """The drag-and-drop reorder feature is client-side (localStorage) with
-    no server-testable behavior of its own - this just pins the markup the
-    JS in base.html depends on: a #nav-links container wrapping the 4 main
-    links, each draggable with a stable data-nav-id the JS uses as its
-    persistence key. API Docs (nav-link-secondary) is deliberately excluded
-    - it stays fixed, not part of the reorderable set."""
+def test_sidebar_links_are_not_draggable(client: TestClient):
+    """The live sidebar itself must never be draggable - a held/dragged
+    click during normal navigation must not be able to reorder it by
+    accident. Reordering only happens deliberately, via the Settings page's
+    own drag widget (see test_settings.py / the tests below)."""
     response = client.get("/wishlist")
     nav_links_match = re.search(r'<div id="nav-links">(.*?)</div>', response.text, re.DOTALL)
     assert nav_links_match is not None
-    nav_links_html = nav_links_match.group(1)
-
-    for nav_id, href in [
-        ("wishlist", "/wishlist"),
-        ("library", "/library"),
-        ("search", "/search"),
-        ("settings", "/settings"),
-    ]:
-        assert f'data-nav-id="{nav_id}"' in nav_links_html
-        assert f'href="{href}"' in nav_links_html
-
-    assert 'data-nav-id="docs"' not in response.text
-    assert re.search(r'<a[^>]*nav-link-secondary[^>]*draggable', response.text) is None
+    assert "draggable" not in nav_links_match.group(1)
 
 
-def test_sidebar_reorder_script_is_present(client: TestClient):
+def test_sidebar_renders_in_default_order(client: TestClient):
     response = client.get("/wishlist")
-    assert "navOrder" in response.text
-    assert "dragstart" in response.text
+    assert (
+        response.text.index('href="/wishlist"')
+        < response.text.index('href="/library"')
+        < response.text.index('href="/search"')
+        < response.text.index('href="/settings"')
+    )
+
+
+def test_sidebar_renders_in_saved_custom_order(client: TestClient, session):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir="./assets",
+        nav_order=["search", "settings", "wishlist", "library"],
+    )
+
+    response = client.get("/wishlist")
+    assert (
+        response.text.index('href="/search"')
+        < response.text.index('href="/settings"')
+        < response.text.index('href="/wishlist"')
+        < response.text.index('href="/library"')
+    )
+
+
+def test_settings_page_shows_nav_order_drag_widget(client: TestClient):
+    response = client.get("/settings")
+    widget_match = re.search(r'<ul[^>]*data-drag-list[^>]*>(.*?)</ul>', response.text, re.DOTALL)
+    assert widget_match is not None
+    widget_html = widget_match.group(1)
+    for nav_id in ["wishlist", "library", "search", "settings"]:
+        assert f'data-nav-id="{nav_id}"' in widget_html
+    assert 'name="nav_order"' in response.text
+    assert 'value="wishlist,library,search,settings"' in response.text
+
+
+def test_ui_settings_updates_nav_order(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "nav_order": "search,settings,wishlist,library",
+            },
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'value="search,settings,wishlist,library"' in response.text
+
+    sidebar = client.get("/wishlist")
+    assert sidebar.text.index('href="/search"') < sidebar.text.index('href="/library"')
+
+
+def test_ui_settings_rejects_incomplete_nav_order(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "nav_order": "search,settings,wishlist",
+        },
+    )
+    assert response.status_code == 422
 
 
 def test_sidebar_includes_library_link_between_wishlist_and_search(client: TestClient):
