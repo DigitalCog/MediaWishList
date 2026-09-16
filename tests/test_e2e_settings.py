@@ -98,3 +98,40 @@ def test_grid_density_selection_persists_after_save_and_reload(page, live_server
 
     page.goto(f"{live_server}/wishlist")
     expect(page.locator("body")).to_have_class("density-compact")
+
+
+def _poster_grid_column_width(page) -> int:
+    poster_grid = page.locator(".poster-grid").first
+    return poster_grid.evaluate("el => parseInt(getComputedStyle(el).gridTemplateColumns.split(' ')[0])")
+
+
+def test_compact_density_actually_shrinks_poster_grid_columns(page, live_server):
+    """Regression: density-compact was landing on <body> correctly, but its
+    CSS rule only tweaked padding/font-size, never grid-template-columns -
+    so comfy and compact rendered as visually identical (caught by the
+    user looking at it, not by test_wishlist_page_applies_compact_density_
+    class/test_grid_density_select_applies_live_before_save above, since
+    those only assert the class name is present, not what its rule does).
+    This checks the real computed column width instead."""
+    page.goto(f"{live_server}/wishlist")
+    comfy_width = _poster_grid_column_width(page)
+
+    page.goto(f"{live_server}/settings")
+    page.select_option("#grid_density", "compact")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    compact_width = _poster_grid_column_width(page)
+
+    # A plain "<" isn't strict enough: even the original buggy version of
+    # this rule (gap/padding tweaks only, no grid-template-columns change)
+    # produced a ~15% narrower column as an incidental side effect of the
+    # smaller gap (fewer/wider gaps -> auto-fill fits one more column ->
+    # the 1fr remainder splits thinner per column) - satisfying "<" without
+    # the fix actually mattering. The real fix (96px vs 140px min-width)
+    # produces a much bigger, clearly-intentional ~35%+ reduction.
+    assert compact_width <= comfy_width * 0.8, (
+        f"compact ({compact_width}px) isn't meaningfully narrower than comfy "
+        f"({comfy_width}px) - a small difference here can be an accidental "
+        f"side effect of gap/padding changes, not an actual density change"
+    )
