@@ -13,6 +13,12 @@ etc.) controlling the padding/sizing of the poster grid used by both the
 Search page and the wishlist.
 TODO 17: replace the sidebar's placeholder emoji + text branding with a
 proper logo.
+TODO 68: add a "Buy Me a Coffee" (or similar) support/donation link -
+natural home is the sidebar alongside the "API Docs" secondary link
+(base.html's nav-link-secondary), though the Settings page is also a
+reasonable spot. Needs an actual link URL (not decided here) and
+probably a small icon, same "no real branding assets yet" gap as
+TODO 17 - worth doing together if both land around the same time.
 TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
 the synopsis/overview when a card is clicked, for both wishlist and
 search-result items. MediaItem.overview is already fetched/stored from TMDB
