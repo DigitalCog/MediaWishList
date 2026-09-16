@@ -435,6 +435,132 @@ def test_ui_settings_updates_library_group_by(client: TestClient):
     assert '<option value="format" selected>' in response.text
 
 
+def test_settings_page_shows_theme_dropdown(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="theme"' in response.text
+    assert '<option value="system" selected>' in response.text
+
+
+def test_ui_settings_updates_theme(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={"log_level": "INFO", "scheduler_interval_minutes": 60, "asset_dir": "./assets", "theme": "dark"},
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="dark" selected>' in response.text
+
+
+def test_wishlist_page_applies_theme_data_attribute(client: TestClient, session):
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", theme="dark"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+
+    response = client.get("/wishlist")
+    assert 'data-theme="dark"' in response.text
+
+
+def test_wishlist_page_omits_theme_attribute_for_system_default(client: TestClient):
+    response = client.get("/wishlist")
+    assert "data-theme" not in response.text
+
+
+def test_settings_page_shows_grid_density_dropdown(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="grid_density"' in response.text
+    assert '<option value="comfy" selected>' in response.text
+
+
+def test_ui_settings_updates_grid_density(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "grid_density": "compact",
+            },
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="compact" selected>' in response.text
+
+
+def test_wishlist_page_applies_compact_density_class(client: TestClient, session):
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", grid_density="compact"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+
+    response = client.get("/wishlist")
+    assert "density-compact" in response.text
+
+
+def test_wishlist_page_omits_density_class_for_default_comfy(client: TestClient):
+    response = client.get("/wishlist")
+    assert "density-compact" not in response.text
+
+
+def test_settings_page_shows_scheduled_job_checkboxes(client: TestClient):
+    response = client.get("/settings")
+    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
+    backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
+    assert check_library_match is not None and "checked" in check_library_match.group(0)
+    assert backup_match is not None and "checked" in backup_match.group(0)
+    assert 'value="heartbeat"' not in response.text
+
+
+def test_ui_settings_can_disable_a_job(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "enabled_jobs": ["check_library"],
+            },
+        )
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+    backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
+    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
+    assert "checked" not in backup_match.group(0)
+    assert "checked" in check_library_match.group(0)
+
+
+def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client: TestClient):
+    """Unchecking every checkbox means the form submits no enabled_jobs
+    key at all, not an empty one - both jobs must end up disabled."""
+    scheduler.start_scheduler(60)
+    try:
+        client.post(
+            "/ui/settings",
+            data={"log_level": "INFO", "scheduler_interval_minutes": 60, "asset_dir": "./assets"},
+        )
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("check_library").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
 def test_sidebar_links_are_not_draggable(client: TestClient):
     """The live sidebar itself must never be draggable - a held/dragged
     click during normal navigation must not be able to reorder it by

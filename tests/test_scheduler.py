@@ -68,6 +68,51 @@ def test_reschedule_library_check_changes_interval():
         scheduler.shutdown_scheduler()
 
 
+def test_heartbeat_is_not_toggleable():
+    """Diagnostic-only - proving the scheduler itself is alive isn't
+    something a user needs to pause, unlike the two jobs with real
+    side effects (Plex checks, backups)."""
+    assert "heartbeat" not in scheduler.TOGGLEABLE_JOBS
+
+
+def test_start_scheduler_defaults_to_no_disabled_jobs():
+    scheduler.start_scheduler(30)
+    try:
+        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_applies_initial_disabled_jobs():
+    scheduler.start_scheduler(30, disabled_jobs=["check_library"])
+    try:
+        assert scheduler.scheduler.get_job("check_library").next_run_time is None
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_set_disabled_jobs_pauses_specified_job():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.set_disabled_jobs(["backup_database"])
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_set_disabled_jobs_resumes_a_previously_paused_job():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.set_disabled_jobs(["backup_database"])
+        scheduler.set_disabled_jobs([])
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
 class FakeLibraryClient:
     def __init__(self, has_it: bool):
         self.has_it = has_it

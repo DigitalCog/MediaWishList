@@ -66,6 +66,18 @@ def test_get_settings_defaults_nav_order(session):
     assert settings.nav_order == ["wishlist", "library", "search", "settings"]
 
 
+def test_get_settings_defaults_theme_to_system(session):
+    assert services.get_settings(session).theme == "system"
+
+
+def test_get_settings_defaults_grid_density_to_comfy(session):
+    assert services.get_settings(session).grid_density == "comfy"
+
+
+def test_get_settings_defaults_disabled_jobs_to_empty(session):
+    assert services.get_settings(session).disabled_jobs == []
+
+
 def test_update_settings_persists_and_applies(session, tmp_path):
     services.update_settings(
         session, log_level="DEBUG", scheduler_interval_minutes=45, asset_dir=str(tmp_path)
@@ -192,6 +204,96 @@ def test_update_settings_rejects_nav_order_with_duplicate(session, tmp_path):
             asset_dir=str(tmp_path),
             nav_order=["wishlist", "wishlist", "search", "settings"],
         )
+
+
+def test_update_settings_persists_theme(session, tmp_path):
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path), theme="dark"
+    )
+
+    assert services.get_settings(session).theme == "dark"
+
+
+def test_update_settings_defaults_theme_to_system(session, tmp_path):
+    services.update_settings(session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path))
+
+    assert services.get_settings(session).theme == "system"
+
+
+def test_update_settings_rejects_invalid_theme(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path), theme="purple"
+        )
+
+
+def test_update_settings_persists_grid_density(session, tmp_path):
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path), grid_density="compact"
+    )
+
+    assert services.get_settings(session).grid_density == "compact"
+
+
+def test_update_settings_rejects_invalid_grid_density(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            grid_density="spacious",
+        )
+
+
+def test_update_settings_persists_disabled_jobs(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        disabled_jobs=["backup_database"],
+    )
+
+    assert services.get_settings(session).disabled_jobs == ["backup_database"]
+
+
+def test_update_settings_rejects_unknown_disabled_job(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            disabled_jobs=["not_a_real_job"],
+        )
+
+
+def test_update_settings_rejects_heartbeat_as_a_disabled_job(session, tmp_path):
+    """heartbeat isn't user-toggleable (test_scheduler.py's
+    test_heartbeat_is_not_toggleable) - update_settings must enforce that
+    too, not just the UI."""
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            disabled_jobs=["heartbeat"],
+        )
+
+
+def test_update_settings_applies_disabled_jobs_to_the_live_scheduler(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        disabled_jobs=["backup_database"],
+    )
+
+    assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+    assert scheduler.scheduler.get_job("check_library").next_run_time is not None
 
 
 def test_resolve_nav_order_appends_missing_ids_at_the_end():
