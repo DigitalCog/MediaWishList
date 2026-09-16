@@ -20,6 +20,30 @@ corrupted/empty cache entry so it gets re-fetched next time - see TODO
 Needs its own cadence decision (daily alongside the backup job, or tied
 to scheduler_interval_minutes) and should log what it removes for
 visibility.
+TODO 69: split check_library into two independent scheduled tasks,
+check_plex and check_jellyfin (per user, 2026-09-16 - two scheduled
+tasks on the existing BackgroundScheduler, not two separate scheduler
+instances), instead of one job that loops over
+library.get_configured_clients() and checks any() across whichever
+servers are configured. Each task only registers/runs at all if its own
+server is configured (PLEX_URL/TOKEN or JELLYFIN_URL/API_KEY set) -
+never attempts a check for a server the user doesn't have, rather than
+running and silently no-op'ing. Supersedes TODO 41's old "plugs into
+the existing check_library job... no separate wiring needed" (already
+updated) and simplifies TODO 25's per-job enable/disable (already
+updated) - these three should land together, not sequentially, since
+there's no reason to split the job before Jellyfin (TODO 41) actually
+exists to split it for. Needs:
+  - library.check_in_library's current any(...) aggregation can't stay
+    as one atomic check once it's two independent jobs running at
+    (possibly) different times: each task may only ever *set*
+    in_library=True for items its own server reports found - it must
+    never set in_library back to False just because its server doesn't
+    have an item, since the other server might. Today's single job
+    avoids this naturally by checking every configured client together
+    before deciding; splitting needs some other way to preserve "true
+    if any configured server has ever confirmed it" (e.g. each task
+    only flips False->True, never True->False, on its own).
 """
 import logging
 import shutil

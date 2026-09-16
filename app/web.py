@@ -28,8 +28,14 @@ via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
-already run on the shared interval with no way to disable just one;
-Jellyfin (TODO 41) will plug into the same job once it exists, same gap.
+already run on the shared interval with no way to disable just one.
+Simplified by TODO 69 (app/scheduler.py, per user 2026-09-16): once the
+Plex/Jellyfin check splits into two separate per-server jobs instead of
+one shared one, "disable the Plex check" and "disable the Jellyfin
+check" become naturally independent toggles rather than one shared
+job's toggle covering both servers - build the toggle list to enumerate
+whatever jobs actually exist rather than hardcoding today's 3, since
+TODO 45's poster cleanup job is another one coming later.
 TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
 fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
 SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
