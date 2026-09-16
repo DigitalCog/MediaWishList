@@ -1,0 +1,28 @@
+<li class="poster-card">
+    {% if item.poster_path %}
+    <img class="poster" src="/posters{{ item.poster_path }}" alt="">
+    {% else %}
+    <div class="poster-placeholder">{{ item.title }}</div>
+    {% endif %}
+    {% if item.in_library %}
+    <div class="in-library-badge">In Library</div>
+    {% endif %}
+    <div class="info">
+        <div class="title">{{ item.title }}</div>
+        {% if item.year %}<div class="year">{{ item.year }}</div>{% endif %}
+    </div>
+    {% if item.owned %}
+    <button class="owned-btn" hx-post="/ui/media-items/{{ item.id }}/owned" hx-vals='{"owned": false}' hx-target="this" hx-swap="none">Owned ✓</button>
+    <div class="format-toggles">
+        {% for format in ["Blu-ray", "DVD", "Digital"] %}
+        <button class="format-btn{{ ' active' if format in item.media_formats else '' }}"
+                hx-post="/ui/media-items/{{ item.id }}/media-formats" hx-vals='{"format": "{{ format }}"}'
+                hx-target="closest .poster-card" hx-swap="outerHTML">{{ format }}</button>
+        {% endfor %}
+    </div>
+    {% else %}
+    <button class="owned-btn" hx-post="/ui/media-items/{{ item.id }}/owned" hx-vals='{"owned": true}' hx-target="this" hx-swap="none">Mark Owned</button>
+    {% endif %}
+    <button class="remove-btn" hx-delete="/ui/media-items/{{ item.id }}" hx-target="this" hx-swap="none">Remove</button>
+    <button class="watch-btn" hx-get="/ui/media-items/{{ item.id }}/watch-providers" hx-target="this" hx-swap="outerHTML">Where to watch?</button>
+</li>

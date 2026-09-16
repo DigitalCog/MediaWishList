@@ -322,21 +322,33 @@ def test_library_page_format_grouping_shows_multi_format_item_in_each_section(
 ):
     item_id = _add_and_own(client, monkeypatch, tmdb_id=693134)
     client.patch(f"/media-items/{item_id}/media-formats", json={"media_formats": ["Blu-ray", "DVD"]})
-    services.update_settings(
-        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
-    )
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
 
     response = client.get("/library")
     assert "Blu-ray" in response.text
     assert "DVD" in response.text
-    assert response.text.count("Dune: Part Two") == 2
+    # One poster-card per section the item belongs to - Blu-ray and DVD -
+    # not just one occurrence of its title text (which itself appears twice
+    # per card here: the poster-placeholder div and the title div, since
+    # this fixture has no poster_path).
+    assert response.text.count('class="poster-card"') == 2
 
 
 def test_library_page_format_grouping_unspecified_section_for_no_formats(client: TestClient, session, monkeypatch):
     _add_and_own(client, monkeypatch, tmdb_id=693134)
-    services.update_settings(
-        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
-    )
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
 
     response = client.get("/library")
     assert "Unspecified" in response.text

@@ -12,6 +12,7 @@ from app.models import Settings, MediaItem
 from app.schemas import MediaItemCreate
 
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+VALID_LIBRARY_GROUP_BY = {"media_type", "format"}
 
 
 SORT_OPTIONS = {
@@ -25,6 +26,13 @@ SORT_OPTIONS = {
 def list_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
     return session.exec(select(MediaItem).order_by(order_by)).all()
+
+
+def list_owned_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
+    """The Library page's counterpart to list_media_items - every MediaItem
+    the user has actually bought (owned=True), not just wishlisted."""
+    order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
+    return session.exec(select(MediaItem).where(MediaItem.owned).order_by(order_by)).all()
 
 
 def get_media_item(item_id: int, session: Session) -> MediaItem:
@@ -150,6 +158,19 @@ def set_media_formats(item_id: int, media_formats: list[str], session: Session) 
     return item
 
 
+def toggle_media_format(item_id: int, media_format: str, session: Session) -> MediaItem:
+    """Adds media_format if the item doesn't have it yet, removes it if it
+    does - backs the Library/Wishlist card's format toggle buttons (Blu-ray/
+    DVD/Digital). Delegates the owned-only rule to set_media_formats."""
+    item = get_media_item(item_id, session)
+    formats = set(item.media_formats)
+    if media_format in formats:
+        formats.discard(media_format)
+    else:
+        formats.add(media_format)
+    return set_media_formats(item_id, sorted(formats), session)
+
+
 def delete_media_item(item_id: int, session: Session) -> None:
     item = get_media_item(item_id, session)
     session.delete(item)
@@ -186,7 +207,12 @@ def get_settings(session: Session) -> Settings:
 
 
 def update_settings(
-    session: Session, *, log_level: str, scheduler_interval_minutes: int, asset_dir: str
+    session: Session,
+    *,
+    log_level: str,
+    scheduler_interval_minutes: int,
+    asset_dir: str,
+    library_group_by: str = "media_type",
 ) -> Settings:
     if LOG_LEVEL is not None and log_level != LOG_LEVEL:
         raise HTTPException(status_code=422, detail="log_level is set via the LOG_LEVEL environment variable")
@@ -203,6 +229,10 @@ def update_settings(
         raise HTTPException(status_code=422, detail="scheduler_interval_minutes must be at least 1")
     if not asset_dir.strip():
         raise HTTPException(status_code=422, detail="asset_dir must not be empty")
+    if library_group_by not in VALID_LIBRARY_GROUP_BY:
+        raise HTTPException(
+            status_code=422, detail=f"library_group_by must be one of {sorted(VALID_LIBRARY_GROUP_BY)}"
+        )
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -213,6 +243,7 @@ def update_settings(
     settings.log_level = log_level
     settings.scheduler_interval_minutes = scheduler_interval_minutes
     settings.asset_dir = asset_dir
+    settings.library_group_by = library_group_by
     session.add(settings)
     session.commit()
     session.refresh(settings)

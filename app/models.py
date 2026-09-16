@@ -48,3 +48,7 @@ class Settings(SQLModel, table=True):
     log_level: str = DEFAULT_LOG_LEVEL
     scheduler_interval_minutes: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
     asset_dir: str = DEFAULT_ASSET_DIR
+    # Which category the Library page groups owned items into -
+    # "media_type" (Movies/TV) or "format" (Blu-ray/DVD/Digital/Unspecified).
+    # No env var for this one - always editable here.
+    library_group_by: str = "media_type"

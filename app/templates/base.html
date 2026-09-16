@@ -327,6 +327,36 @@
         .plex-status.connected { border-color: var(--accent); color: var(--accent); }
         .plex-status.error { border-color: var(--danger); color: var(--danger); }
         .plex-status.not-configured { color: var(--muted); }
+
+        .library-section { margin-bottom: 2rem; }
+        .library-section h2 {
+            font-size: 1.1rem;
+            margin-bottom: 0.75rem;
+            color: var(--muted);
+        }
+
+        .format-toggles {
+            display: flex;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+        }
+
+        .format-btn {
+            padding: 0.25rem 0.55rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            font-family: inherit;
+            color: var(--muted);
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+        }
+
+        .format-btn.active {
+            color: white;
+            background: var(--accent);
+            border-color: var(--accent);
+        }
     </style>
 </head>
 <body>
@@ -334,6 +364,7 @@
         <nav class="sidebar">
             <div class="brand">🎬 Media Wishlist</div>
             <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/wishlist">Wishlist</a>
+            <a class="nav-link{{ ' active' if active == 'library' else '' }}" href="/library">Library</a>
             <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search">Search</a>
             <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings">Settings</a>
             <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
