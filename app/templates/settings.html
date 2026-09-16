@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Settings</h1>
+<div id="plex-status" class="plex-status" hx-get="/ui/settings/plex-status" hx-trigger="load" hx-swap="outerHTML">Plex: Checking…</div>
 {% include "_settings_form.html" %}
 {% endblock %}

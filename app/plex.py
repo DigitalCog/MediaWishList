@@ -24,21 +24,6 @@ populated a differently-formatted singular guid field instead. Per user
 (2026-09-11): legacy agents aren't really in use anymore, so this may not
 be a real-world concern - flagged here rather than fixed, revisit if it
 ever actually comes up rather than treating it as a real gap to close.
-TODO 61: _build_movie_index's except clause only catches httpx.HTTPError
-(network/HTTP-status failures), but _get's response.json() call can raise
-json.JSONDecodeError (a plain ValueError, not an httpx exception) if Plex
-ever returns non-JSON despite the Accept header - an old Plex Media Server
-version, a misconfigured reverse proxy, or a captive-portal-style redirect
-could all trigger this. That's not caught today, contradicting this
-method's own docstring ("any failure... is logged and treated as an empty
-library, rather than raising"). Worse than it sounds: check_in_library's
-any(...) (app/library.py) doesn't isolate exceptions per-client either, so
-an uncaught error here crashes the *entire* check_library cycle (every
-wishlist item skipped that run, not just this client's check) or fails an
-"Add to wishlist" request outright. Fix: broaden the except to
-(httpx.HTTPError, ValueError) here at minimum; consider also making
-check_in_library defensive per-client so one misbehaving client (Plex,
-and eventually Jellyfin) can't prevent checking the others.
 """
 import logging
 
@@ -116,7 +101,25 @@ class PlexClient:
                     title = item.get("title")
                     if title:
                         title_years.add((title.lower(), item.get("year")))
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, ValueError) as exc:
+            # ValueError also catches json.JSONDecodeError from _get's
+            # response.json() call - a non-JSON response (old Plex Media
+            # Server version, misconfigured reverse proxy, captive-portal
+            # redirect) shouldn't crash the whole check_library cycle any
+            # more than an httpx.HTTPError should.
             logger.error("Plex library scan failed: %s", exc)
             return set(), set()
         return tmdb_ids, title_years
+
+    def check_connection(self) -> bool:
+        """Cheap reachability + token-validity check for the Settings page's
+        Plex status indicator (TODO 59) - a single /library/sections call,
+        not a full library scan like has_item/_build_movie_index. An
+        invalid X-Plex-Token 401s, so this also confirms the token, not just
+        that the host is up."""
+        try:
+            self._get("/library/sections")
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.error("Plex connectivity check failed: %s", exc)
+            return False
+        return True

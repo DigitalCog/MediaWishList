@@ -314,6 +314,19 @@
         .settings-form .muted { font-size: 0.78rem; }
 
         .settings-form button { align-self: flex-start; }
+
+        .plex-status {
+            max-width: 420px;
+            margin-bottom: 1.5rem;
+            padding: 0.6rem 0.9rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+
+        .plex-status.connected { border-color: var(--accent); color: var(--accent); }
+        .plex-status.error { border-color: var(--danger); color: var(--danger); }
+        .plex-status.not-configured { color: var(--muted); }
     </style>
 </head>
 <body>
