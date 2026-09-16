@@ -219,7 +219,7 @@ def test_settings_page_disables_env_locked_asset_dir(client: TestClient, monkeyp
 
 
 def test_settings_page_lazy_loads_plex_status(client: TestClient):
-    """TODO 59: the status is fetched via a follow-up htmx request, not
+    """The Plex status is fetched via a follow-up htmx request, not
     computed live while rendering /settings itself, so a slow/unreachable
     Plex host can't block the whole Settings page from loading."""
     response = client.get("/settings")

@@ -194,10 +194,10 @@ def test_plex_connection_failure_is_logged_and_treated_as_empty(monkeypatch, cap
 
 
 def test_has_item_treats_invalid_json_as_empty_library(monkeypatch, caplog):
-    """TODO 61: response.json() can raise json.JSONDecodeError (a plain
-    ValueError, not an httpx exception) if Plex ever returns non-JSON -
-    that must be caught the same way an httpx.HTTPError is, not left to
-    crash the caller."""
+    """response.json() can raise json.JSONDecodeError (a plain ValueError,
+    not an httpx exception) if Plex ever returns non-JSON - that must be
+    caught the same way an httpx.HTTPError is, not left to crash the
+    caller."""
     def get(url, **kwargs):
         return FakeResponse(200, json_error=json.JSONDecodeError("Expecting value", "", 0))
 
