@@ -8,7 +8,7 @@ import re
 import httpx
 from fastapi.testclient import TestClient
 
-from app import posters, scheduler, tmdb
+from app import plex, posters, scheduler, tmdb, web
 from app.models import MediaItem
 
 DUNE_PART_TWO = {
@@ -216,6 +216,44 @@ def test_settings_page_disables_env_locked_asset_dir(client: TestClient, monkeyp
     assert match is not None
     assert "disabled" in match.group(0)
     assert f'value="{tmp_path}"' in match.group(0)
+
+
+def test_settings_page_lazy_loads_plex_status(client: TestClient):
+    """TODO 59: the status is fetched via a follow-up htmx request, not
+    computed live while rendering /settings itself, so a slow/unreachable
+    Plex host can't block the whole Settings page from loading."""
+    response = client.get("/settings")
+    assert 'hx-get="/ui/settings/plex-status"' in response.text
+    assert 'hx-trigger="load"' in response.text
+
+
+def test_plex_status_not_configured_when_unset(client: TestClient, monkeypatch):
+    monkeypatch.setattr(web, "PLEX_URL", None)
+    monkeypatch.setattr(web, "PLEX_TOKEN", None)
+
+    response = client.get("/ui/settings/plex-status")
+    assert response.status_code == 200
+    assert "Not configured" in response.text
+
+
+def test_plex_status_connected_when_configured_and_reachable(client: TestClient, monkeypatch):
+    monkeypatch.setattr(web, "PLEX_URL", "http://plex.local:32400")
+    monkeypatch.setattr(web, "PLEX_TOKEN", "token")
+    monkeypatch.setattr(plex.PlexClient, "check_connection", lambda self: True)
+
+    response = client.get("/ui/settings/plex-status")
+    assert response.status_code == 200
+    assert "Connected" in response.text
+
+
+def test_plex_status_error_when_configured_but_unreachable(client: TestClient, monkeypatch):
+    monkeypatch.setattr(web, "PLEX_URL", "http://plex.local:32400")
+    monkeypatch.setattr(web, "PLEX_TOKEN", "token")
+    monkeypatch.setattr(plex.PlexClient, "check_connection", lambda self: False)
+
+    response = client.get("/ui/settings/plex-status")
+    assert response.status_code == 200
+    assert "Error" in response.text
 
 
 def test_sidebar_active_link_highlighting(client: TestClient):

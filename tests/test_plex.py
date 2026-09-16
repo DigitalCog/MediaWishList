@@ -3,6 +3,7 @@ Tests for app/plex.py's PlexClient (TODO 38), which implements
 app.library.LibraryClient. Outbound calls (httpx.get inside app.plex) are
 monkeypatched so these never hit a real Plex server.
 """
+import json
 import logging
 
 import httpx
@@ -12,11 +13,14 @@ from app import plex
 
 
 class FakeResponse:
-    def __init__(self, status_code: int, json_data: dict):
+    def __init__(self, status_code: int, json_data: dict = None, json_error: Exception = None):
         self.status_code = status_code
         self._json_data = json_data
+        self._json_error = json_error
 
     def json(self):
+        if self._json_error is not None:
+            raise self._json_error
         return self._json_data
 
     def raise_for_status(self):
@@ -187,3 +191,80 @@ def test_plex_connection_failure_is_logged_and_treated_as_empty(monkeypatch, cap
 
     assert result is False
     assert any("Plex" in record.message for record in caplog.records)
+
+
+def test_has_item_treats_invalid_json_as_empty_library(monkeypatch, caplog):
+    """TODO 61: response.json() can raise json.JSONDecodeError (a plain
+    ValueError, not an httpx exception) if Plex ever returns non-JSON -
+    that must be caught the same way an httpx.HTTPError is, not left to
+    crash the caller."""
+    def get(url, **kwargs):
+        return FakeResponse(200, json_error=json.JSONDecodeError("Expecting value", "", 0))
+
+    monkeypatch.setattr(plex.httpx, "get", get)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    with caplog.at_level(logging.ERROR):
+        result = client.has_item(tmdb_id=1, title="x", year=None, media_type="movie")
+
+    assert result is False
+    assert any("Plex" in record.message for record in caplog.records)
+
+
+def test_check_connection_true_when_library_sections_reachable(monkeypatch):
+    monkeypatch.setattr(plex.httpx, "get", _fake_get())
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    assert client.check_connection() is True
+
+
+def test_check_connection_only_hits_library_sections_not_a_full_scan(monkeypatch):
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/library/sections"):
+            return FakeResponse(200, SECTIONS_RESPONSE)
+        raise AssertionError(f"unexpected Plex URL during check_connection: {url}")
+
+    monkeypatch.setattr(plex.httpx, "get", get)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    assert client.check_connection() is True
+    assert calls == ["http://plex.local:32400/library/sections"]
+
+
+def test_check_connection_false_and_logged_on_connect_error(monkeypatch, caplog):
+    def raise_connect_error(*args, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(plex.httpx, "get", raise_connect_error)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    with caplog.at_level(logging.ERROR):
+        result = client.check_connection()
+
+    assert result is False
+    assert any("Plex" in record.message for record in caplog.records)
+
+
+def test_check_connection_false_on_http_error_status(monkeypatch):
+    """A wrong X-Plex-Token 401s - that must read as False (Error), not
+    crash or silently pass as reachable."""
+    def get(url, **kwargs):
+        return FakeResponse(401, {})
+
+    monkeypatch.setattr(plex.httpx, "get", get)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    assert client.check_connection() is False
+
+
+def test_check_connection_false_on_invalid_json(monkeypatch):
+    def get(url, **kwargs):
+        return FakeResponse(200, json_error=json.JSONDecodeError("Expecting value", "", 0))
+
+    monkeypatch.setattr(plex.httpx, "get", get)
+    client = plex.PlexClient("http://plex.local:32400", "token")
+
+    assert client.check_connection() is False
