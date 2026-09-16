@@ -19,11 +19,12 @@
             --danger-hover: #a53125;
         }
 
-        /* TODO 15: theme is "system" (follow the OS/browser, the @media
-           query below), "light" (always light, :not([data-theme="light"])
-           above excludes it from the OS-follow block), or "dark" (always
-           dark, the explicit :root[data-theme="dark"] block below applies
-           regardless of OS preference). */
+        /* Theme (TODO 15, done): "system" (follow the OS/browser, the
+           @media query below), "light" (always light,
+           :not([data-theme="light"]) above excludes it from the OS-follow
+           block), or "dark" (always dark, the explicit
+           :root[data-theme="dark"] block below applies regardless of OS
+           preference). */
         @media (prefers-color-scheme: dark) {
             :root:not([data-theme="light"]) {
                 --bg: #15171a;
@@ -177,7 +178,7 @@
             box-shadow: 0 0 0 3px var(--accent-soft);
         }
 
-        /* TODO 16: single source of truth for grid density (comfy=1,
+        /* Grid density (TODO 16, done): single source of truth (comfy=1,
            compact=below) - every poster-card dimension that scales with
            density (grid column width, gaps, padding, button sizing) reads
            this one variable via calc(), so density changes stay
