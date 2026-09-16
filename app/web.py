@@ -24,14 +24,6 @@ jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
 already run on the shared interval with no way to disable just one;
 Jellyfin (TODO 41) will plug into the same job once it exists, same gap.
-TODO 59: no visible Plex/Jellyfin connection status anywhere in the UI. A
-misconfigured PLEX_HOST/PLEX_PORT/PLEX_TOKEN (wrong token, unreachable
-host) fails silently - app.plex.PlexClient logs the error server-side and
-just returns an empty library, which looks identical to "Plex not
-configured at all" from the user's side. Goes on the Settings page (per
-user, 2026-09-11) - a "Plex: Connected / Error / Not configured"
-indicator, probably by exposing a lightweight connectivity-check method
-on LibraryClient rather than overloading has_item for it.
 TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
 fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
 SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
@@ -49,9 +41,9 @@ already have a session in scope, so this looks doable without a bigger
 refactor. Also worth deciding: PLEX_TOKEN is a secret, unlike the other
 currently-editable fields - probably wants a masked/password-style input
 that doesn't echo the stored value back in full, rather than the plain
-text inputs the other Settings fields use. Related to TODO 59 (both on
-the Settings page, both Plex-configuration-adjacent) but distinct: this
-is about editing the config, 59 is about showing its live status.
+text inputs the other Settings fields use. Plex-configuration-adjacent to
+the Settings page's connection status indicator, but distinct: this is
+about editing the config, not showing its live status.
 TODO 53: a Library page/section showing every MediaItem the user owns
 (owned=True) - the "shopping list already bought" counterpart to the
 Wishlist page. Section movies and TV apart and/or offer the same
@@ -84,7 +76,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
-from app import posters, services, tmdb
+from app import plex, posters, services, tmdb
+from app.config import PLEX_TOKEN, PLEX_URL
 from app.database import get_session
 from app.schemas import MediaItemCreate
 
@@ -228,6 +221,21 @@ def ui_update_settings(
         asset_dir=asset_dir if asset_dir is not None else current.asset_dir,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
+    return HTMLResponse(html)
+
+
+@router.get("/ui/settings/plex-status")
+def ui_plex_status():
+    """Lazily loaded by the Settings page (hx-trigger="load") rather than
+    computed while rendering /settings itself, so a slow/unreachable Plex
+    host can't block the whole page (TODO 59)."""
+    if not PLEX_URL or not PLEX_TOKEN:
+        status = "not_configured"
+    elif plex.PlexClient(PLEX_URL, PLEX_TOKEN).check_connection():
+        status = "connected"
+    else:
+        status = "error"
+    html = templates.get_template("_plex_status.html").render(status=status)
     return HTMLResponse(html)
 
 

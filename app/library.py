@@ -22,6 +22,13 @@ class LibraryClient(Protocol):
         from movies."""
         ...
 
+    def check_connection(self) -> bool:
+        """True if this server is reachable and the configured credentials
+        are valid - a cheap check distinct from has_item, for surfacing
+        connection status (e.g. the Settings page, TODO 59) without paying
+        for a full library scan."""
+        ...
+
 
 def check_in_library(
     clients: list[LibraryClient], *, tmdb_id: int | None, title: str, year: int | None, media_type: str
