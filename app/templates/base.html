@@ -269,24 +269,35 @@
             padding: 2.5rem 0;
         }
 
-        /* TODO 16: "compact" grid density - tighter spacing across every
-           poster grid (Wishlist/Search/Library), via a body class set from
-           settings.grid_density rather than per-page markup. */
+        /* TODO 16: "compact" grid density - smaller cards (more per row)
+           and tighter spacing across every poster grid (Wishlist/Search/
+           Library), via a body class set from settings.grid_density rather
+           than per-page markup. Shrinking the card's own min-width is what
+           actually changes how many fit per row - gap/padding alone (the
+           original version of this rule) barely reads as "denser". */
         .density-compact .poster-grid {
+            grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
             gap: 0.6rem;
         }
 
         .density-compact .poster-card .info {
-            padding: 0.4rem 0.5rem 0;
+            padding: 0.35rem 0.4rem 0;
         }
 
         .density-compact .poster-card .title {
-            font-size: 0.82rem;
+            font-size: 0.76rem;
+            -webkit-line-clamp: 1;
+        }
+
+        .density-compact .poster-card .year {
+            font-size: 0.7rem;
         }
 
         .density-compact .poster-card button {
-            margin: 0.4rem 0.5rem 0.5rem;
-            width: calc(100% - 1rem);
+            margin: 0.35rem 0.4rem 0.4rem;
+            padding: 0.3rem 0.5rem;
+            font-size: 0.72rem;
+            width: calc(100% - 0.8rem);
         }
 
         button {
