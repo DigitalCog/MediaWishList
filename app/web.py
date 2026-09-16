@@ -84,6 +84,18 @@ from app.schemas import MediaItemCreate
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
+NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
+
+
+def _base_nav_context(session: Session) -> dict:
+    """Shared by every full-page route - base.html renders the sidebar from
+    nav_order/nav_labels on all of them. _settings_context folds this in
+    too, since the Settings page's drag widget reuses the same labels."""
+    return {
+        "nav_order": services.resolve_nav_order(services.get_settings(session).nav_order),
+        "nav_labels": NAV_LABELS,
+    }
+
 
 def _wishlist_tmdb_map(session: Session) -> dict[tuple[int, str], int]:
     """(tmdb_id, media_type) -> internal wishlist item id, for entries that
@@ -214,7 +226,9 @@ def wishlist_page(request: Request, sort: str = "added_at", session: Session = D
         # #wishlist - just the fragment, not the full page around it.
         return HTMLResponse(templates.get_template("_media_items.html").render(items=items))
     return templates.TemplateResponse(
-        request=request, name="wishlist.html", context={"items": items, "active": "wishlist", "sort": sort}
+        request=request,
+        name="wishlist.html",
+        context={"items": items, "active": "wishlist", "sort": sort, **_base_nav_context(session)},
     )
 
 
@@ -224,14 +238,20 @@ def library_page(request: Request, sort: str = "added_at", session: Session = De
     if request.headers.get("HX-Request") == "true":
         return HTMLResponse(templates.get_template("_library_sections.html").render(sections=sections))
     return templates.TemplateResponse(
-        request=request, name="library.html", context={"sections": sections, "active": "library", "sort": sort}
+        request=request,
+        name="library.html",
+        context={"sections": sections, "active": "library", "sort": sort, **_base_nav_context(session)},
     )
 
 
 @router.get("/search")
-def search_page(request: Request, media_type: Literal["movie", "tv", "all"] = "all"):
+def search_page(
+    request: Request, media_type: Literal["movie", "tv", "all"] = "all", session: Session = Depends(get_session)
+):
     return templates.TemplateResponse(
-        request=request, name="search.html", context={"active": "search", "media_type": media_type}
+        request=request,
+        name="search.html",
+        context={"active": "search", "media_type": media_type, **_base_nav_context(session)},
     )
 
 
@@ -241,6 +261,7 @@ def _settings_context(session: Session) -> dict:
         "log_level_locked": services.LOG_LEVEL is not None,
         "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
         "asset_dir_locked": services.ASSET_DIR is not None,
+        **_base_nav_context(session),
     }
 
 
@@ -259,6 +280,7 @@ def ui_update_settings(
     scheduler_interval_minutes: int | None = Form(None),
     asset_dir: str | None = Form(None),
     library_group_by: str | None = Form(None),
+    nav_order: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -270,6 +292,7 @@ def ui_update_settings(
         ),
         asset_dir=asset_dir if asset_dir is not None else current.asset_dir,
         library_group_by=library_group_by if library_group_by is not None else current.library_group_by,
+        nav_order=nav_order.split(",") if nav_order is not None else current.nav_order,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)

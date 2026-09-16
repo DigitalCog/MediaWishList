@@ -97,9 +97,6 @@
 
         .nav-link:hover { background: var(--bg); }
 
-        #nav-links .nav-link { cursor: grab; }
-        #nav-links .nav-link.dragging { opacity: 0.4; cursor: grabbing; }
-
         .nav-link.active {
             background: var(--accent-soft);
             color: var(--accent);
@@ -360,6 +357,27 @@
             background: var(--accent);
             border-color: var(--accent);
         }
+
+        .nav-order-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            max-width: 280px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+
+        .nav-order-item {
+            padding: 0.5rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font-size: 0.9rem;
+            cursor: grab;
+        }
+
+        .nav-order-item.dragging { opacity: 0.4; cursor: grabbing; }
     </style>
 </head>
 <body>
@@ -367,10 +385,9 @@
         <nav class="sidebar">
             <div class="brand">🎬 Media Wishlist</div>
             <div id="nav-links">
-                <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/wishlist" draggable="true" data-nav-id="wishlist">Wishlist</a>
-                <a class="nav-link{{ ' active' if active == 'library' else '' }}" href="/library" draggable="true" data-nav-id="library">Library</a>
-                <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search" draggable="true" data-nav-id="search">Search</a>
-                <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings" draggable="true" data-nav-id="settings">Settings</a>
+                {% for nav_id in nav_order %}
+                <a class="nav-link{{ ' active' if active == nav_id else '' }}" href="/{{ nav_id }}">{{ nav_labels[nav_id] }}</a>
+                {% endfor %}
             </div>
             <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
         </nav>
@@ -381,72 +398,62 @@
         </div>
     </div>
     <script>
-        // Sidebar drag-to-reorder (TODO 63: desktop mouse only - the native
-        // HTML5 Drag and Drop API used here has no real touch support, so
-        // reordering isn't currently possible on mobile). Order is a
-        // per-browser preference (localStorage), not shared app state - this
-        // app has one shared wishlist/library per instance, no per-user
-        // accounts (TODO 30), so there's no natural place to store a
-        // per-person nav order server-side.
-        (function () {
-            var container = document.getElementById("nav-links");
-            if (!container) return;
-            var STORAGE_KEY = "navOrder";
+        // Drag-to-reorder for [data-drag-list] elements - currently just the
+        // Settings page's sidebar-order widget (#nav-order-list). The live
+        // sidebar itself (#nav-links) is deliberately NOT draggable, per
+        // user feedback: dragging directly on it risked an accidental
+        // reorder from a long/dragged click during normal navigation.
+        // Reordering only happens here, deliberately, then takes effect via
+        // Save (POST /ui/settings, TODO 63: desktop mouse only - the native
+        // HTML5 Drag and Drop API used here has no real touch support).
+        //
+        // initDragLists is re-run on htmx:afterSwap (not just page load)
+        // since Saving replaces #settings-form (and the list inside it) via
+        // an outerHTML swap - the freshly-inserted list has no listeners of
+        // its own yet.
+        function initDragLists() {
+            document.querySelectorAll("[data-drag-list]").forEach(function (list) {
+                // Guards against double-binding if a future [data-drag-list]
+                // element survives an unrelated htmx swap elsewhere on the
+                // page - #nav-order-list itself is always fully replaced by
+                // the Settings form's own swap, so this doesn't come up
+                // today, but the guard costs nothing to keep.
+                if (list.dataset.dragInitialized) return;
+                list.dataset.dragInitialized = "true";
+                var hiddenInput = document.getElementById(list.dataset.hiddenInput);
 
-            function applySavedOrder() {
-                var saved;
-                try {
-                    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-                } catch (e) {
-                    saved = null;
+                function syncHiddenInput() {
+                    if (!hiddenInput) return;
+                    var order = Array.from(list.children).map(function (el) {
+                        return el.dataset.navId;
+                    });
+                    hiddenInput.value = order.join(",");
                 }
-                if (!Array.isArray(saved)) return;
-                var byId = {};
-                Array.from(container.children).forEach(function (el) {
-                    byId[el.dataset.navId] = el;
-                });
-                // Links not present in a saved order (e.g. a nav item added
-                // after the order was saved) are left wherever appendChild
-                // never moved them from - their original, trailing position.
-                saved.forEach(function (id) {
-                    if (byId[id]) container.appendChild(byId[id]);
-                });
-            }
 
-            function saveCurrentOrder() {
-                var order = Array.from(container.children).map(function (el) {
-                    return el.dataset.navId;
-                });
-                try {
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(order));
-                } catch (e) {
-                    // Private browsing / storage disabled - reordering just
-                    // won't persist across reloads.
-                }
-            }
-
-            applySavedOrder();
-
-            var dragged = null;
-            Array.from(container.children).forEach(function (link) {
-                link.addEventListener("dragstart", function () {
-                    dragged = link;
-                    link.classList.add("dragging");
-                });
-                link.addEventListener("dragend", function () {
-                    link.classList.remove("dragging");
-                    dragged = null;
-                    saveCurrentOrder();
-                });
-                link.addEventListener("dragover", function (e) {
-                    e.preventDefault();
-                    if (!dragged || dragged === link) return;
-                    var rect = link.getBoundingClientRect();
-                    var before = (e.clientY - rect.top) < rect.height / 2;
-                    container.insertBefore(dragged, before ? link : link.nextSibling);
+                var dragged = null;
+                Array.from(list.children).forEach(function (item) {
+                    item.addEventListener("dragstart", function () {
+                        dragged = item;
+                        item.classList.add("dragging");
+                    });
+                    item.addEventListener("dragend", function () {
+                        item.classList.remove("dragging");
+                        dragged = null;
+                        syncHiddenInput();
+                    });
+                    item.addEventListener("dragover", function (e) {
+                        e.preventDefault();
+                        if (!dragged || dragged === item) return;
+                        var rect = item.getBoundingClientRect();
+                        var before = (e.clientY - rect.top) < rect.height / 2;
+                        list.insertBefore(dragged, before ? item : item.nextSibling);
+                    });
                 });
             });
-        })();
+        }
+
+        document.addEventListener("DOMContentLoaded", initDragLists);
+        document.body.addEventListener("htmx:afterSwap", initDragLists);
     </script>
 </body>
 </html>

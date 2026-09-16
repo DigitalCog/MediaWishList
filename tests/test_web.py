@@ -437,13 +437,17 @@ def test_sidebar_renders_in_default_order(client: TestClient):
 
 
 def test_sidebar_renders_in_saved_custom_order(client: TestClient, session):
-    services.update_settings(
-        session,
-        log_level="INFO",
-        scheduler_interval_minutes=60,
-        asset_dir="./assets",
-        nav_order=["search", "settings", "wishlist", "library"],
-    )
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir="./assets",
+            nav_order=["search", "settings", "wishlist", "library"],
+        )
+    finally:
+        scheduler.shutdown_scheduler()
 
     response = client.get("/wishlist")
     assert (

@@ -6,13 +6,21 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app import library, posters, scheduler, tmdb
-from app.config import ASSET_DIR, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
+from app.config import ASSET_DIR, DEFAULT_NAV_ORDER, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
 from app.models import Settings, MediaItem
 from app.schemas import MediaItemCreate
 
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 VALID_LIBRARY_GROUP_BY = {"media_type", "format"}
+VALID_NAV_IDS = set(DEFAULT_NAV_ORDER)
+
+
+def resolve_nav_order(nav_order: list[str]) -> list[str]:
+    """Appends any nav id missing from a stored order (e.g. a new nav item
+    added to the app after this Settings row was last saved) at the end, so
+    an old/incomplete stored order never hides a page from the sidebar."""
+    return nav_order + [nav_id for nav_id in DEFAULT_NAV_ORDER if nav_id not in nav_order]
 
 
 SORT_OPTIONS = {
@@ -213,7 +221,10 @@ def update_settings(
     scheduler_interval_minutes: int,
     asset_dir: str,
     library_group_by: str = "media_type",
+    nav_order: list[str] | None = None,
 ) -> Settings:
+    if nav_order is None:
+        nav_order = list(DEFAULT_NAV_ORDER)
     if LOG_LEVEL is not None and log_level != LOG_LEVEL:
         raise HTTPException(status_code=422, detail="log_level is set via the LOG_LEVEL environment variable")
     if SCHEDULER_INTERVAL_MINUTES is not None and scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
@@ -233,6 +244,8 @@ def update_settings(
         raise HTTPException(
             status_code=422, detail=f"library_group_by must be one of {sorted(VALID_LIBRARY_GROUP_BY)}"
         )
+    if len(nav_order) != len(VALID_NAV_IDS) or set(nav_order) != VALID_NAV_IDS:
+        raise HTTPException(status_code=422, detail=f"nav_order must be a permutation of {sorted(VALID_NAV_IDS)}")
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -244,6 +257,7 @@ def update_settings(
     settings.scheduler_interval_minutes = scheduler_interval_minutes
     settings.asset_dir = asset_dir
     settings.library_group_by = library_group_by
+    settings.nav_order = nav_order
     session.add(settings)
     session.commit()
     session.refresh(settings)

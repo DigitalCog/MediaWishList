@@ -6,7 +6,12 @@ from datetime import datetime, timezone
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
-from app.config import DEFAULT_ASSET_DIR, DEFAULT_LOG_LEVEL, DEFAULT_SCHEDULER_INTERVAL_MINUTES
+from app.config import (
+    DEFAULT_ASSET_DIR,
+    DEFAULT_LOG_LEVEL,
+    DEFAULT_NAV_ORDER,
+    DEFAULT_SCHEDULER_INTERVAL_MINUTES,
+)
 
 
 class MediaItem(SQLModel, table=True):
@@ -52,3 +57,12 @@ class Settings(SQLModel, table=True):
     # "media_type" (Movies/TV) or "format" (Blu-ray/DVD/Digital/Unspecified).
     # No env var for this one - always editable here.
     library_group_by: str = "media_type"
+    # Sidebar link order, editable only via the Settings page's drag widget
+    # (base.html's own sidebar is intentionally not draggable - an
+    # accidental long/dragged click on it must never reorder it). See
+    # app.services.resolve_nav_order for how a stored order missing a nav id
+    # (e.g. one added after this row was last saved) gets handled.
+    nav_order: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_NAV_ORDER),
+        sa_column=Column(JSON, nullable=False, server_default='["wishlist", "library", "search", "settings"]'),
+    )
