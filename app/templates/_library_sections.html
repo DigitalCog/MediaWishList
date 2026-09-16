@@ -1,0 +1,12 @@
+{% for label, section_items in sections %}
+<section class="library-section">
+    <h2>{{ label }}</h2>
+    <ul class="poster-grid">
+        {% for item in section_items %}
+        {% include "_media_item_card.html" %}
+        {% endfor %}
+    </ul>
+</section>
+{% else %}
+<p class="empty">Nothing marked owned yet — mark an item Owned from the Wishlist page.</p>
+{% endfor %}

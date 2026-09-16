@@ -29,6 +29,7 @@ JELLYFIN_API_KEY = os.getenv("JELLYFIN_API_KEY")
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_SCHEDULER_INTERVAL_MINUTES = 60
 DEFAULT_ASSET_DIR = "./assets"
+DEFAULT_NAV_ORDER = ["wishlist", "library", "search", "settings"]
 
 # None means "not explicitly set" - distinct from a default value, so
 # app.services.get_settings can tell an env-configured value (which should

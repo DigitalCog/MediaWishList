@@ -44,13 +44,13 @@ that doesn't echo the stored value back in full, rather than the plain
 text inputs the other Settings fields use. Plex-configuration-adjacent to
 the Settings page's connection status indicator, but distinct: this is
 about editing the config, not showing its live status.
-TODO 53: a Library page/section showing every MediaItem the user owns
-(owned=True) - the "shopping list already bought" counterpart to the
-Wishlist page. Section movies and TV apart and/or offer the same
-Movies/TV/All dropdown filter as TODO 51's Search page. Likely reuses the
-same poster-grid components as Wishlist/Search (_media_items.html or a
-variant of it), showing each entry's media_formats (app.models.MediaItem,
-TODO 54) alongside it.
+TODO 62: the format-toggle buttons on an owned card (see
+_media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
+free-text entry - app.models.MediaItem.media_formats itself is still a
+free-text JSON array (set_media_formats accepts any string, see
+tests/test_media_items.py), so a custom value is only reachable via the
+JSON API today. Revisit with an actual text-input/tag-entry UI if fixed
+options prove too limiting.
 TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
 TODO 51 already lets TV entries exist, but nothing visually distinguishes
 a MediaItem's media_type once someone actually adds one. Distinct from
@@ -83,6 +83,18 @@ from app.schemas import MediaItemCreate
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
+
+NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
+
+
+def _base_nav_context(session: Session) -> dict:
+    """Shared by every full-page route - base.html renders the sidebar from
+    nav_order/nav_labels on all of them. _settings_context folds this in
+    too, since the Settings page's drag widget reuses the same labels."""
+    return {
+        "nav_order": services.resolve_nav_order(services.get_settings(session).nav_order),
+        "nav_labels": NAV_LABELS,
+    }
 
 
 def _wishlist_tmdb_map(session: Session) -> dict[tuple[int, str], int]:
@@ -150,6 +162,45 @@ def _render_wishlist_oob(session: Session) -> str:
     return f'<div id="wishlist" hx-swap-oob="innerHTML">{items_html}</div>'
 
 
+def _group_owned_items(items: list, group_by: str) -> list[tuple[str, list]]:
+    """Splits owned items into (section label, items) pairs for the Library
+    page, per the Settings-configurable library_group_by. Empty sections are
+    dropped by the caller-facing helpers below, not here, so this stays a
+    pure grouping function."""
+    if group_by == "format":
+        by_format: dict[str, list] = {}
+        unspecified = []
+        for item in items:
+            if not item.media_formats:
+                unspecified.append(item)
+            for media_format in item.media_formats:
+                by_format.setdefault(media_format, []).append(item)
+        sections = [(media_format, by_format[media_format]) for media_format in sorted(by_format)]
+        if unspecified:
+            sections.append(("Unspecified", unspecified))
+        return sections
+
+    movies = [item for item in items if item.media_type == "movie"]
+    tv_shows = [item for item in items if item.media_type == "tv"]
+    return [("Movies", movies), ("TV", tv_shows)]
+
+
+def _library_sections(session: Session, sort: str = "added_at") -> list[tuple[str, list]]:
+    items = services.list_owned_media_items(session, sort=sort)
+    group_by = services.get_settings(session).library_group_by
+    sections = _group_owned_items(items, group_by)
+    return [(label, section_items) for label, section_items in sections if section_items]
+
+
+def _render_library_oob(session: Session) -> str:
+    """Renders the Library page's grouped sections as an out-of-band swap -
+    same #wishlist-applied-only-if-present pattern as _render_wishlist_oob,
+    so marking/unmarking Owned or toggling a format elsewhere keeps the
+    Library grid in sync if it's the page currently open."""
+    sections_html = templates.get_template("_library_sections.html").render(sections=_library_sections(session))
+    return f'<div id="library" hx-swap-oob="innerHTML">{sections_html}</div>'
+
+
 @router.get("/")
 def index():
     return RedirectResponse(url="/wishlist")
@@ -175,14 +226,32 @@ def wishlist_page(request: Request, sort: str = "added_at", session: Session = D
         # #wishlist - just the fragment, not the full page around it.
         return HTMLResponse(templates.get_template("_media_items.html").render(items=items))
     return templates.TemplateResponse(
-        request=request, name="wishlist.html", context={"items": items, "active": "wishlist", "sort": sort}
+        request=request,
+        name="wishlist.html",
+        context={"items": items, "active": "wishlist", "sort": sort, **_base_nav_context(session)},
+    )
+
+
+@router.get("/library")
+def library_page(request: Request, sort: str = "added_at", session: Session = Depends(get_session)):
+    sections = _library_sections(session, sort)
+    if request.headers.get("HX-Request") == "true":
+        return HTMLResponse(templates.get_template("_library_sections.html").render(sections=sections))
+    return templates.TemplateResponse(
+        request=request,
+        name="library.html",
+        context={"sections": sections, "active": "library", "sort": sort, **_base_nav_context(session)},
     )
 
 
 @router.get("/search")
-def search_page(request: Request, media_type: Literal["movie", "tv", "all"] = "all"):
+def search_page(
+    request: Request, media_type: Literal["movie", "tv", "all"] = "all", session: Session = Depends(get_session)
+):
     return templates.TemplateResponse(
-        request=request, name="search.html", context={"active": "search", "media_type": media_type}
+        request=request,
+        name="search.html",
+        context={"active": "search", "media_type": media_type, **_base_nav_context(session)},
     )
 
 
@@ -192,6 +261,7 @@ def _settings_context(session: Session) -> dict:
         "log_level_locked": services.LOG_LEVEL is not None,
         "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
         "asset_dir_locked": services.ASSET_DIR is not None,
+        **_base_nav_context(session),
     }
 
 
@@ -209,6 +279,8 @@ def ui_update_settings(
     log_level: str | None = Form(None),
     scheduler_interval_minutes: int | None = Form(None),
     asset_dir: str | None = Form(None),
+    library_group_by: str | None = Form(None),
+    nav_order: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -219,6 +291,8 @@ def ui_update_settings(
             scheduler_interval_minutes if scheduler_interval_minutes is not None else current.scheduler_interval_minutes
         ),
         asset_dir=asset_dir if asset_dir is not None else current.asset_dir,
+        library_group_by=library_group_by if library_group_by is not None else current.library_group_by,
+        nav_order=nav_order.split(",") if nav_order is not None else current.nav_order,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)
@@ -288,7 +362,20 @@ def ui_watch_providers(item_id: int, session: Session = Depends(get_session)):
 @router.post("/ui/media-items/{item_id}/owned")
 def ui_set_owned(item_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
     services.set_owned(item_id, owned, session)
-    return HTMLResponse(_render_wishlist_oob(session))
+    return HTMLResponse(_render_wishlist_oob(session) + _render_library_oob(session))
+
+
+@router.post("/ui/media-items/{item_id}/media-formats")
+def ui_toggle_media_format(item_id: int, format: str = Form(...), session: Session = Depends(get_session)):
+    """Backs each owned card's format toggle buttons (Blu-ray/DVD/Digital -
+    see _media_item_card.html, TODO 62 on the fixed set). Re-renders just the
+    clicked card directly (works on the Wishlist page, which has no
+    #library), plus a #library out-of-band refresh for correctness when
+    Format grouping is active - a multi-format item can appear in more than
+    one section, which a single-card swap alone can't account for."""
+    item = services.toggle_media_format(item_id, format, session)
+    card_html = templates.get_template("_media_item_card.html").render(item=item)
+    return HTMLResponse(card_html + _render_library_oob(session))
 
 
 @router.delete("/ui/media-items/{item_id}")
@@ -301,11 +388,12 @@ def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
 
     services.delete_media_item(item_id, session)
     wishlist_oob = _render_wishlist_oob(session)
+    library_oob = _render_library_oob(session)
 
     if tmdb_id is None:
-        return HTMLResponse(wishlist_oob)
+        return HTMLResponse(wishlist_oob + library_oob)
 
     item_html = _render_search_item(
         result_id=tmdb_id, media_type=media_type, title=title, year=year, poster_path=poster_path, wishlist_id=None
     )
-    return HTMLResponse(wishlist_oob + item_html)
+    return HTMLResponse(wishlist_oob + library_oob + item_html)
