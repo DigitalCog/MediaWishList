@@ -8,7 +8,7 @@ import re
 import httpx
 from fastapi.testclient import TestClient
 
-from app import plex, posters, scheduler, tmdb, web
+from app import plex, posters, scheduler, services, tmdb, web
 from app.models import MediaItem
 
 DUNE_PART_TWO = {
@@ -256,8 +256,169 @@ def test_plex_status_error_when_configured_but_unreachable(client: TestClient, m
     assert "Error" in response.text
 
 
+def _add_and_own(client: TestClient, monkeypatch, *, tmdb_id: int, media_type: str = "movie"):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    add_response = client.post("/ui/media-items", data={"tmdb_id": tmdb_id, "media_type": media_type})
+    item_id = re.search(r'hx-delete="/ui/media-items/(\d+)"', add_response.text).group(1)
+    client.post(f"/ui/media-items/{item_id}/owned", data={"owned": "true"})
+    return item_id
+
+
+def test_library_page_renders(client: TestClient):
+    response = client.get("/library")
+    assert response.status_code == 200
+    assert "<h1>Library</h1>" in response.text
+
+
+def test_library_page_shows_empty_message_when_nothing_owned(client: TestClient):
+    response = client.get("/library")
+    assert "Nothing marked owned yet" in response.text
+
+
+def test_library_page_groups_by_media_type_by_default(client: TestClient, monkeypatch):
+    _add_and_own(client, monkeypatch, tmdb_id=693134, media_type="movie")
+    _add_and_own(client, monkeypatch, tmdb_id=1396, media_type="tv")
+
+    response = client.get("/library")
+    assert response.text.index("Movies") < response.text.index("Dune: Part Two")
+    assert response.text.index("TV") < response.text.index("Breaking Bad")
+
+
+def test_library_page_hides_empty_sections(client: TestClient, monkeypatch):
+    _add_and_own(client, monkeypatch, tmdb_id=693134, media_type="movie")
+
+    response = client.get("/library")
+    assert "Movies" in response.text
+    assert "TV" not in response.text
+
+
+def test_library_page_excludes_unowned_items(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    client.post("/ui/media-items", data={"tmdb_id": 693134})
+
+    response = client.get("/library")
+    assert "Dune: Part Two" not in response.text
+
+
+def test_library_page_sort_dropdown_reflects_selection(client: TestClient):
+    response = client.get("/library?sort=title")
+    assert response.status_code == 200
+    assert '<option value="title" selected>' in response.text
+
+
+def test_library_htmx_request_returns_fragment_not_full_page(client: TestClient, monkeypatch):
+    _add_and_own(client, monkeypatch, tmdb_id=693134)
+
+    response = client.get("/library", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert "<!DOCTYPE html>" not in response.text
+    assert "Dune: Part Two" in response.text
+
+
+def test_library_page_format_grouping_shows_multi_format_item_in_each_section(
+    client: TestClient, session, monkeypatch
+):
+    item_id = _add_and_own(client, monkeypatch, tmdb_id=693134)
+    client.patch(f"/media-items/{item_id}/media-formats", json={"media_formats": ["Blu-ray", "DVD"]})
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
+    )
+
+    response = client.get("/library")
+    assert "Blu-ray" in response.text
+    assert "DVD" in response.text
+    assert response.text.count("Dune: Part Two") == 2
+
+
+def test_library_page_format_grouping_unspecified_section_for_no_formats(client: TestClient, session, monkeypatch):
+    _add_and_own(client, monkeypatch, tmdb_id=693134)
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", library_group_by="format"
+    )
+
+    response = client.get("/library")
+    assert "Unspecified" in response.text
+    assert "Dune: Part Two" in response.text
+
+
+def test_unmarking_owned_removes_item_from_library_via_oob(client: TestClient, monkeypatch):
+    """Regression: unmark Owned from the Wishlist page must also clear the
+    item out of the Library page's grid via the #library out-of-band swap,
+    the same way #wishlist already gets refreshed."""
+    item_id = _add_and_own(client, monkeypatch, tmdb_id=693134)
+
+    response = client.post(f"/ui/media-items/{item_id}/owned", data={"owned": "false"})
+    assert '<div id="library" hx-swap-oob="innerHTML">' in response.text
+    assert "Dune: Part Two" not in response.text.split('id="library"')[1]
+
+
+def test_format_toggle_buttons_shown_only_when_owned(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
+    add_response = client.post("/ui/media-items", data={"tmdb_id": 693134})
+    item_id = re.search(r'hx-delete="/ui/media-items/(\d+)"', add_response.text).group(1)
+
+    not_owned = client.get("/wishlist")
+    assert f'hx-post="/ui/media-items/{item_id}/media-formats"' not in not_owned.text
+
+    client.post(f"/ui/media-items/{item_id}/owned", data={"owned": "true"})
+    owned = client.get("/wishlist")
+    assert f'hx-post="/ui/media-items/{item_id}/media-formats"' in owned.text
+
+
+def test_ui_toggle_media_format_adds_and_removes(client: TestClient, monkeypatch):
+    item_id = _add_and_own(client, monkeypatch, tmdb_id=693134)
+
+    add_response = client.post(f"/ui/media-items/{item_id}/media-formats", data={"format": "Blu-ray"})
+    assert add_response.status_code == 200
+    assert client.get(f"/media-items/{item_id}").json()["media_formats"] == ["Blu-ray"]
+
+    client.post(f"/ui/media-items/{item_id}/media-formats", data={"format": "Blu-ray"})
+    assert client.get(f"/media-items/{item_id}").json()["media_formats"] == []
+
+
+def test_settings_page_shows_library_group_by_dropdown(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="library_group_by"' in response.text
+    assert '<option value="media_type" selected>' in response.text
+
+
+def test_ui_settings_updates_library_group_by(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "library_group_by": "format",
+            },
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="format" selected>' in response.text
+
+
+def test_sidebar_includes_library_link_between_wishlist_and_search(client: TestClient):
+    response = client.get("/wishlist")
+    assert (
+        response.text.index('href="/wishlist"')
+        < response.text.index('href="/library"')
+        < response.text.index('href="/search"')
+    )
+
+
 def test_sidebar_active_link_highlighting(client: TestClient):
-    for path, expected_label in [("/wishlist", "Wishlist"), ("/search", "Search"), ("/settings", "Settings")]:
+    for path, expected_label in [
+        ("/wishlist", "Wishlist"),
+        ("/library", "Library"),
+        ("/search", "Search"),
+        ("/settings", "Settings"),
+    ]:
         response = client.get(path)
         match = re.search(r'<a class="nav-link active"[^>]*>([^<]+)</a>', response.text)
         assert match is not None, f"no active nav-link found on {path}"

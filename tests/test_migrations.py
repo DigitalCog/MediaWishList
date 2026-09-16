@@ -24,7 +24,7 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     assert {"id", "title", "vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
 
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
-    assert {"log_level", "scheduler_interval_minutes", "asset_dir"} <= settings_columns
+    assert {"log_level", "scheduler_interval_minutes", "asset_dir", "library_group_by"} <= settings_columns
 
 
 def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
@@ -77,7 +77,8 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
     inspector = inspect(engine)
     item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
     assert {"vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
-    assert "asset_dir" in {c["name"] for c in inspector.get_columns("settings")}
+    settings_columns = {c["name"] for c in inspector.get_columns("settings")}
+    assert {"asset_dir", "library_group_by"} <= settings_columns
 
     with engine.connect() as conn:
         item_row = conn.execute(
@@ -94,11 +95,12 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         assert item_row.media_formats == "[]"
 
         settings_row = conn.execute(
-            text("SELECT log_level, scheduler_interval_minutes, asset_dir FROM settings WHERE id = 1")
+            text("SELECT log_level, scheduler_interval_minutes, asset_dir, library_group_by FROM settings WHERE id = 1")
         ).one()
         assert settings_row.log_level == "DEBUG"
         assert settings_row.scheduler_interval_minutes == 45
         assert settings_row.asset_dir == "./assets"
+        assert settings_row.library_group_by == "media_type"
 
 
 def test_migrate_is_idempotent_when_run_twice(tmp_path):
