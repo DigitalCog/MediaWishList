@@ -27,7 +27,10 @@ ever actually comes up rather than treating it as a real gap to close.
 TODO 64: auto-import a Plex server's existing movie library into the app
 the first time a configured Plex connection succeeds, instead of only
 ever checking already-wishlisted titles against it (today's has_item
-direction) - part of the TODO 3 umbrella. Plan, not yet built:
+direction) - part of the TODO 3 umbrella. Core rule (per user,
+2026-09-16): every movie Plex reports is considered owned - Plex having
+it *is* the ownership signal, not a hint to go double check some other
+way. Plan, not yet built:
   - Trigger: needs a persisted "already imported for this server" flag
     (new Settings column, e.g. plex_import_completed) so it fires once,
     not on every scheduler cycle or every Settings-page connection check.
