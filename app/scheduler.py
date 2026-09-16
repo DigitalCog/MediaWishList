@@ -15,11 +15,10 @@ otherwise) and/or PRAGMA integrity_check, distinct from backup_database
 (which only ever copies the file, never touches its internal layout)
 and TODO 45 (poster files, not the DB itself). Not covered by
 docs/Backups.md today. Needs its own cadence decision (VACUUM briefly
-locks the whole DB, so probably a slower cadence than backup, not tied
-to scheduler_interval_minutes) and should plug into the same per-job
-interval + enable/disable pattern (TODO 25, done) check_library/
-backup_database already use once it exists - a 3rd entry in
-TOGGLEABLE_JOBS/app.web.JOB_INTERVAL_FIELDS/JOB_LABELS.
+locks the whole DB, so probably a less-frequent cron schedule than
+backup) and should plug into the same per-job cron + enable/disable
+pattern (TODO 25, done) check_library/backup_database already use once
+it exists - a 3rd entry in TOGGLEABLE_JOBS/app.web.JOB_CRON_FIELDS/JOB_LABELS.
 TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
 Similar in shape to _backup_database: list the files under
 posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
@@ -62,6 +61,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session
 
@@ -82,7 +82,19 @@ BACKUP_RETENTION = 7
 # or TODO 69 (splits check_library into check_plex/check_jellyfin) land.
 TOGGLEABLE_JOBS = ["check_library", "backup_database"]
 
+# Every toggleable job runs on a full crontab schedule (per user) rather
+# than a fixed interval - default is daily at 3am. Applies to future jobs
+# (TODO 45/71) too, not just these two.
+DEFAULT_CRON = "0 3 * * *"
+
 scheduler = BackgroundScheduler()
+
+
+def parse_cron(cron_expr: str) -> CronTrigger:
+    """Raises ValueError on invalid crontab syntax - app.services.
+    update_settings relies on that to reject a bad expression with a 422
+    instead of it silently failing (or crashing) at schedule time."""
+    return CronTrigger.from_crontab(cron_expr)
 
 
 def _heartbeat() -> None:
@@ -130,8 +142,8 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
 
 def start_scheduler(
     interval_minutes: int,
-    check_library_interval_minutes: int | None = None,
-    backup_interval_minutes: int | None = None,
+    check_library_cron: str | None = None,
+    backup_cron: str | None = None,
     disabled_jobs: list[str] | None = None,
 ) -> None:
     scheduler.add_job(
@@ -142,19 +154,13 @@ def start_scheduler(
     )
     scheduler.add_job(
         _check_library,
-        # check_library_interval_minutes is its own field (TODO 25) - falls
-        # back to interval_minutes only when not given, e.g. by callers that
-        # don't care about it (tests mostly, real startup always passes
-        # app.services.interval_to_minutes(settings.check_library_interval_amount, ...)).
-        trigger=IntervalTrigger(minutes=check_library_interval_minutes or interval_minutes),
+        trigger=parse_cron(check_library_cron or DEFAULT_CRON),
         id="check_library",
         replace_existing=True,
     )
     scheduler.add_job(
         _backup_database,
-        # Same fallback pattern - 24h (1440 min) matches the old hardcoded
-        # default when the real per-job value isn't given.
-        trigger=IntervalTrigger(minutes=backup_interval_minutes or 24 * 60),
+        trigger=parse_cron(backup_cron or DEFAULT_CRON),
         id="backup_database",
         replace_existing=True,
     )
@@ -177,12 +183,12 @@ def reschedule_heartbeat(interval_minutes: int) -> None:
     scheduler.reschedule_job("heartbeat", trigger=IntervalTrigger(minutes=interval_minutes))
 
 
-def reschedule_library_check(interval_minutes: int) -> None:
-    scheduler.reschedule_job("check_library", trigger=IntervalTrigger(minutes=interval_minutes))
+def reschedule_library_check(cron_expr: str) -> None:
+    scheduler.reschedule_job("check_library", trigger=parse_cron(cron_expr))
 
 
-def reschedule_backup(interval_minutes: int) -> None:
-    scheduler.reschedule_job("backup_database", trigger=IntervalTrigger(minutes=interval_minutes))
+def reschedule_backup(cron_expr: str) -> None:
+    scheduler.reschedule_job("backup_database", trigger=parse_cron(cron_expr))
 
 
 def get_next_run_time(job_id: str) -> datetime | None:

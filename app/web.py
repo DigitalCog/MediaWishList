@@ -147,13 +147,14 @@ templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
 JOB_LABELS = {"check_library": "Plex/Jellyfin library check", "backup_database": "Database backup"}
-# Per user: checkboxes alone weren't enough - each toggleable job also gets
-# its own "Every <amount> <unit>" interval, with the unit itself a
-# minutes/hours choice (not fixed per job), rather than sharing
-# scheduler_interval_minutes (heartbeat-only now) or a hardcoded cadence.
-JOB_INTERVAL_FIELDS = {
-    "check_library": {"amount_field": "check_library_interval_amount", "unit_field": "check_library_interval_unit"},
-    "backup_database": {"amount_field": "backup_interval_amount", "unit_field": "backup_interval_unit"},
+# Per user: checkboxes weren't enough, then a per-job "Every <amount>
+# <unit>" interval still wasn't the ask - each toggleable job gets a full
+# crontab expression instead (app.scheduler.parse_cron/DEFAULT_CRON),
+# rather than sharing scheduler_interval_minutes (heartbeat-only now).
+# Applies to future jobs (TODO 45/71) too, not just these two.
+JOB_CRON_FIELDS = {
+    "check_library": {"field": "check_library_cron"},
+    "backup_database": {"field": "backup_cron"},
 }
 
 
@@ -346,7 +347,7 @@ def _settings_context(session: Session) -> dict:
         "asset_dir_locked": services.ASSET_DIR is not None,
         "toggleable_jobs": scheduler.TOGGLEABLE_JOBS,
         "job_labels": JOB_LABELS,
-        "job_interval_fields": JOB_INTERVAL_FIELDS,
+        "job_cron_fields": JOB_CRON_FIELDS,
         "job_next_run_iso": {job_id: _job_next_run_iso(job_id) for job_id in scheduler.TOGGLEABLE_JOBS},
         **_base_context(session),
     }
@@ -371,10 +372,8 @@ def ui_update_settings(
     theme: str | None = Form(None),
     grid_density: str | None = Form(None),
     enabled_jobs: list[str] = Form([]),
-    check_library_interval_amount: int | None = Form(None),
-    check_library_interval_unit: str | None = Form(None),
-    backup_interval_amount: int | None = Form(None),
-    backup_interval_unit: str | None = Form(None),
+    check_library_cron: str | None = Form(None),
+    backup_cron: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -391,22 +390,8 @@ def ui_update_settings(
         theme=theme if theme is not None else current.theme,
         grid_density=grid_density if grid_density is not None else current.grid_density,
         disabled_jobs=disabled_jobs,
-        check_library_interval_amount=(
-            check_library_interval_amount
-            if check_library_interval_amount is not None
-            else current.check_library_interval_amount
-        ),
-        check_library_interval_unit=(
-            check_library_interval_unit
-            if check_library_interval_unit is not None
-            else current.check_library_interval_unit
-        ),
-        backup_interval_amount=(
-            backup_interval_amount if backup_interval_amount is not None else current.backup_interval_amount
-        ),
-        backup_interval_unit=(
-            backup_interval_unit if backup_interval_unit is not None else current.backup_interval_unit
-        ),
+        check_library_cron=check_library_cron if check_library_cron is not None else current.check_library_cron,
+        backup_cron=backup_cron if backup_cron is not None else current.backup_cron,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)

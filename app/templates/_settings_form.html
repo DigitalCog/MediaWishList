@@ -28,21 +28,14 @@
         <div class="field">
             <label>Scheduled jobs</label>
             {% for job_id in toggleable_jobs %}
-            {% set interval = job_interval_fields[job_id] %}
+            {% set cron = job_cron_fields[job_id] %}
             <div class="job-row">
                 <label class="checkbox-label">
                     <input type="checkbox" name="enabled_jobs" value="{{ job_id }}"{% if job_id not in settings.disabled_jobs %} checked{% endif %}>
                     {{ job_labels[job_id] }}
                 </label>
                 <div class="job-row-controls">
-                    <div class="interval-control">
-                        <span class="muted">Every</span>
-                        <input type="number" name="{{ interval.amount_field }}" value="{{ settings[interval.amount_field] }}" min="1">
-                        <select name="{{ interval.unit_field }}">
-                            <option value="minutes"{% if settings[interval.unit_field] == "minutes" %} selected{% endif %}>minutes</option>
-                            <option value="hours"{% if settings[interval.unit_field] == "hours" %} selected{% endif %}>hours</option>
-                        </select>
-                    </div>
+                    <input type="text" class="cron-input" name="{{ cron.field }}" value="{{ settings[cron.field] }}" placeholder="0 3 * * *">
                     <span class="muted job-next-run">Next run:
                         <time class="local-time" data-iso="{{ job_next_run_iso[job_id] or '' }}">
                             {{ "Not scheduled" if not job_next_run_iso[job_id] else job_next_run_iso[job_id] }}
@@ -51,6 +44,7 @@
                 </div>
             </div>
             {% endfor %}
+            <p class="muted">Cron syntax: minute hour day month weekday (e.g. "0 3 * * *" = daily at 3am).</p>
         </div>
     </section>
     <section class="settings-section">

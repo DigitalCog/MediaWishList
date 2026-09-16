@@ -77,11 +77,9 @@ class Settings(SQLModel, table=True):
     # - heartbeat is never in this list, it isn't user-toggleable.
     disabled_jobs: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
     # check_library/backup_database's own cadence - independent of
-    # scheduler_interval_minutes, which now only drives heartbeat. Each is
-    # an amount + unit pair (unit: "minutes" or "hours", user's choice) -
-    # see app.services.interval_to_minutes for the conversion actually fed
-    # to app.scheduler, which only ever deals in total minutes.
-    check_library_interval_amount: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
-    check_library_interval_unit: str = "minutes"
-    backup_interval_amount: int = 24
-    backup_interval_unit: str = "hours"
+    # scheduler_interval_minutes, which now only drives heartbeat. Full
+    # crontab syntax (5 fields: minute hour day month weekday), parsed via
+    # apscheduler.triggers.cron.CronTrigger.from_crontab - see
+    # app.scheduler.parse_cron. Default "0 3 * * *" = daily at 3am.
+    check_library_cron: str = "0 3 * * *"
+    backup_cron: str = "0 3 * * *"

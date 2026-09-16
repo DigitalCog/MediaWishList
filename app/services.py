@@ -6,13 +6,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app import library, posters, scheduler, tmdb
-from app.config import (
-    ASSET_DIR,
-    DEFAULT_NAV_ORDER,
-    DEFAULT_SCHEDULER_INTERVAL_MINUTES,
-    LOG_LEVEL,
-    SCHEDULER_INTERVAL_MINUTES,
-)
+from app.config import ASSET_DIR, DEFAULT_NAV_ORDER, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
 from app.logging_config import set_log_level
 from app.models import Settings, MediaItem
 from app.schemas import MediaItemCreate
@@ -22,13 +16,13 @@ VALID_LIBRARY_GROUP_BY = {"media_type", "format"}
 VALID_NAV_IDS = set(DEFAULT_NAV_ORDER)
 VALID_THEMES = {"system", "light", "dark"}
 VALID_GRID_DENSITIES = {"comfy", "compact"}
-VALID_INTERVAL_UNITS = {"minutes", "hours"}
 
 
-def interval_to_minutes(amount: int, unit: str) -> int:
-    """app.scheduler only ever deals in total minutes - this is the one
-    place amount+unit (the user-facing form) gets converted to that."""
-    return amount * 60 if unit == "hours" else amount
+def _validate_cron(field_name: str, cron_expr: str) -> None:
+    try:
+        scheduler.parse_cron(cron_expr)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"{field_name} is not a valid cron expression: {exc}") from exc
 
 
 def resolve_nav_order(nav_order: list[str]) -> list[str]:
@@ -240,10 +234,8 @@ def update_settings(
     theme: str = "system",
     grid_density: str = "comfy",
     disabled_jobs: list[str] | None = None,
-    check_library_interval_amount: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES,
-    check_library_interval_unit: str = "minutes",
-    backup_interval_amount: int = 24,
-    backup_interval_unit: str = "hours",
+    check_library_cron: str = "0 3 * * *",
+    backup_cron: str = "0 3 * * *",
 ) -> Settings:
     if nav_order is None:
         nav_order = list(DEFAULT_NAV_ORDER)
@@ -278,18 +270,8 @@ def update_settings(
         raise HTTPException(
             status_code=422, detail=f"disabled_jobs may only contain {sorted(scheduler.TOGGLEABLE_JOBS)}"
         )
-    if check_library_interval_unit not in VALID_INTERVAL_UNITS:
-        raise HTTPException(
-            status_code=422, detail=f"check_library_interval_unit must be one of {sorted(VALID_INTERVAL_UNITS)}"
-        )
-    if backup_interval_unit not in VALID_INTERVAL_UNITS:
-        raise HTTPException(
-            status_code=422, detail=f"backup_interval_unit must be one of {sorted(VALID_INTERVAL_UNITS)}"
-        )
-    if check_library_interval_amount < 1:
-        raise HTTPException(status_code=422, detail="check_library_interval_amount must be at least 1")
-    if backup_interval_amount < 1:
-        raise HTTPException(status_code=422, detail="backup_interval_amount must be at least 1")
+    _validate_cron("check_library_cron", check_library_cron)
+    _validate_cron("backup_cron", backup_cron)
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -305,18 +287,16 @@ def update_settings(
     settings.theme = theme
     settings.grid_density = grid_density
     settings.disabled_jobs = disabled_jobs
-    settings.check_library_interval_amount = check_library_interval_amount
-    settings.check_library_interval_unit = check_library_interval_unit
-    settings.backup_interval_amount = backup_interval_amount
-    settings.backup_interval_unit = backup_interval_unit
+    settings.check_library_cron = check_library_cron
+    settings.backup_cron = backup_cron
     session.add(settings)
     session.commit()
     session.refresh(settings)
 
     set_log_level(log_level)
     scheduler.reschedule_heartbeat(scheduler_interval_minutes)
-    scheduler.reschedule_library_check(interval_to_minutes(check_library_interval_amount, check_library_interval_unit))
-    scheduler.reschedule_backup(interval_to_minutes(backup_interval_amount, backup_interval_unit))
+    scheduler.reschedule_library_check(check_library_cron)
+    scheduler.reschedule_backup(backup_cron)
     # Last: reschedule_* above recomputes next_run_time unconditionally,
     # which would silently resume a paused job - set_disabled_jobs must run
     # after them to be the final word on each toggleable job's pause state.

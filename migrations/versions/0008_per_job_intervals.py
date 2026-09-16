@@ -1,17 +1,17 @@
-"""add per-job interval amount/unit columns
+"""add per-job cron schedule columns
 
 Revision ID: 0008
 Revises: 0007
 Create Date: 2026-09-17
 
 Per user: the scheduled-jobs checkboxes (TODO 25) weren't enough on their
-own - check_library and backup_database each need their own configurable
-interval instead of sharing scheduler_interval_minutes (which now only
-drives heartbeat) or a hardcoded 24h. Each job's interval is an
-amount + unit pair ("minutes" or "hours", user's choice per job) rather
-than a fixed-unit number, so e.g. backup can be set to "every 90 minutes"
-just as easily as "every 6 hours" - app.services.interval_to_minutes
-converts to the total-minutes value app.scheduler actually schedules with.
+own, and neither was a simpler "every N minutes/hours" or "daily at HH:MM"
+- full crontab syntax is wanted instead. Every toggleable job
+(check_library, backup_database, and any future one - TODO 45, TODO 71)
+runs on its own 5-field cron expression (default "0 3 * * *" = daily at
+3am), independent of scheduler_interval_minutes (heartbeat-only now).
+app.scheduler.parse_cron builds the actual CronTrigger via
+apscheduler.triggers.cron.CronTrigger.from_crontab.
 """
 from typing import Sequence, Union
 
@@ -27,21 +27,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     op.add_column(
-        "settings", sa.Column("check_library_interval_amount", sa.Integer(), nullable=False, server_default="60")
+        "settings", sa.Column("check_library_cron", sa.String(), nullable=False, server_default="0 3 * * *")
     )
     op.add_column(
-        "settings", sa.Column("check_library_interval_unit", sa.String(), nullable=False, server_default="minutes")
-    )
-    op.add_column(
-        "settings", sa.Column("backup_interval_amount", sa.Integer(), nullable=False, server_default="24")
-    )
-    op.add_column(
-        "settings", sa.Column("backup_interval_unit", sa.String(), nullable=False, server_default="hours")
+        "settings", sa.Column("backup_cron", sa.String(), nullable=False, server_default="0 3 * * *")
     )
 
 
 def downgrade() -> None:
-    op.drop_column("settings", "backup_interval_unit")
-    op.drop_column("settings", "backup_interval_amount")
-    op.drop_column("settings", "check_library_interval_unit")
-    op.drop_column("settings", "check_library_interval_amount")
+    op.drop_column("settings", "backup_cron")
+    op.drop_column("settings", "check_library_cron")
