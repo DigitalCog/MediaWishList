@@ -435,6 +435,237 @@ def test_ui_settings_updates_library_group_by(client: TestClient):
     assert '<option value="format" selected>' in response.text
 
 
+def test_settings_page_shows_theme_dropdown(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="theme"' in response.text
+    assert '<option value="system" selected>' in response.text
+
+
+def test_ui_settings_updates_theme(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={"log_level": "INFO", "scheduler_interval_minutes": 60, "asset_dir": "./assets", "theme": "dark"},
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="dark" selected>' in response.text
+
+
+def test_wishlist_page_applies_theme_data_attribute(client: TestClient, session):
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", theme="dark"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+
+    response = client.get("/wishlist")
+    html_tag = re.search(r"<html[^>]*>", response.text).group(0)
+    assert 'data-theme="dark"' in html_tag
+
+
+def test_wishlist_page_omits_theme_attribute_for_system_default(client: TestClient):
+    response = client.get("/wishlist")
+    html_tag = re.search(r"<html[^>]*>", response.text).group(0)
+    assert "data-theme" not in html_tag
+
+
+def test_settings_page_shows_grid_density_dropdown(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="grid_density"' in response.text
+    assert '<option value="comfy" selected>' in response.text
+
+
+def test_ui_settings_updates_grid_density(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "grid_density": "compact",
+            },
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert '<option value="compact" selected>' in response.text
+
+
+def test_wishlist_page_applies_compact_density_class(client: TestClient, session):
+    scheduler.start_scheduler(60)
+    try:
+        services.update_settings(
+            session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="./assets", grid_density="compact"
+        )
+    finally:
+        scheduler.shutdown_scheduler()
+
+    response = client.get("/wishlist")
+    body_tag = re.search(r"<body[^>]*>", response.text).group(0)
+    assert "density-compact" in body_tag
+
+
+def test_wishlist_page_omits_density_class_for_default_comfy(client: TestClient):
+    response = client.get("/wishlist")
+    body_tag = re.search(r"<body[^>]*>", response.text).group(0)
+    assert "density-compact" not in body_tag
+
+
+def test_settings_page_shows_scheduled_job_checkboxes(client: TestClient):
+    response = client.get("/settings")
+    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
+    backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
+    assert check_library_match is not None and "checked" in check_library_match.group(0)
+    assert backup_match is not None and "checked" in backup_match.group(0)
+    assert 'value="heartbeat"' not in response.text
+
+
+def test_ui_settings_can_disable_a_job(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "enabled_jobs": ["check_library"],
+            },
+        )
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+    backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
+    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
+    assert "checked" not in backup_match.group(0)
+    assert "checked" in check_library_match.group(0)
+
+
+def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client: TestClient):
+    """Unchecking every checkbox means the form submits no enabled_jobs
+    key at all, not an empty one - both jobs must end up disabled."""
+    scheduler.start_scheduler(60)
+    try:
+        client.post(
+            "/ui/settings",
+            data={"log_level": "INFO", "scheduler_interval_minutes": 60, "asset_dir": "./assets"},
+        )
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("check_library").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_settings_page_shows_per_job_cron_inputs(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="check_library_cron" value="0 3 * * *"' in response.text
+    assert 'name="backup_cron" value="0 3 * * *"' in response.text
+
+
+def test_settings_page_shows_every_before_heartbeat_only(client: TestClient):
+    """heartbeat is the only field left on a fixed-unit interval (minutes) -
+    check_library/backup_database moved to full cron expressions, which
+    don't have a single "Every" framing that fits any cron schedule."""
+    response = client.get("/settings")
+    assert response.text.count("Every") == 1
+
+
+def test_settings_page_shows_next_run_time_when_scheduler_running(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.get("/settings")
+    finally:
+        scheduler.shutdown_scheduler()
+    assert "Next run:" in response.text
+
+
+def test_settings_page_shows_not_scheduled_when_scheduler_not_running(client: TestClient):
+    """The TestClient fixture never runs the app's lifespan, so the
+    scheduler isn't started for most tests - the page must render that
+    gracefully instead of crashing on a missing job."""
+    response = client.get("/settings")
+    assert response.status_code == 200
+    assert "Not scheduled" in response.text
+
+
+def test_ui_settings_updates_check_library_cron(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "check_library_cron": "30 4 * * *",
+                "enabled_jobs": ["check_library", "backup_database"],
+            },
+        )
+        job = scheduler.scheduler.get_job("check_library")
+        assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "4"
+        assert str(next(f for f in job.trigger.fields if f.name == "minute")) == "30"
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'name="check_library_cron" value="30 4 * * *"' in response.text
+
+
+def test_ui_settings_updates_backup_cron(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "backup_cron": "0 5 * * *",
+                "enabled_jobs": ["check_library", "backup_database"],
+            },
+        )
+        job = scheduler.scheduler.get_job("backup_database")
+        assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "5"
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'name="backup_cron" value="0 5 * * *"' in response.text
+
+
+def test_ui_settings_rejects_invalid_check_library_cron(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "check_library_cron": "not a cron expression",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_ui_settings_rejects_invalid_backup_cron(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "backup_cron": "99 3 * * *",
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_sidebar_links_are_not_draggable(client: TestClient):
     """The live sidebar itself must never be draggable - a held/dragged
     click during normal navigation must not be able to reorder it by

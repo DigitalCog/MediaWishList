@@ -49,3 +49,110 @@ def test_sidebar_links_do_not_have_draggable_attribute_in_browser(page, live_ser
     nav_links = page.locator("#nav-links a")
     for i in range(4):
         expect(nav_links.nth(i)).not_to_have_attribute("draggable", "true")
+
+
+def test_theme_select_applies_live_before_save(page, live_server):
+    """Per user: changing the Theme dropdown should be visible immediately
+    (to "test" it), not only after Save - Save is what makes it stick
+    across reloads/other pages, not what makes it visible at all."""
+    page.goto(f"{live_server}/settings")
+    html = page.locator("html")
+    expect(html).not_to_have_attribute("data-theme", "dark")
+
+    page.select_option("#theme", "dark")
+    expect(html).to_have_attribute("data-theme", "dark")
+
+    page.select_option("#theme", "light")
+    expect(html).to_have_attribute("data-theme", "light")
+
+    page.select_option("#theme", "system")
+    expect(html).not_to_have_attribute("data-theme", "light")
+    expect(html).not_to_have_attribute("data-theme", "dark")
+
+
+def test_theme_selection_persists_after_save_and_reload(page, live_server):
+    page.goto(f"{live_server}/settings")
+    page.select_option("#theme", "dark")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+
+def test_grid_density_select_applies_live_before_save(page, live_server):
+    page.goto(f"{live_server}/settings")
+    body = page.locator("body")
+    expect(body).not_to_have_class("density-compact")
+
+    page.select_option("#grid_density", "compact")
+    expect(body).to_have_class("density-compact")
+
+    page.select_option("#grid_density", "comfy")
+    expect(body).not_to_have_class("density-compact")
+
+
+def test_grid_density_selection_persists_after_save_and_reload(page, live_server):
+    page.goto(f"{live_server}/settings")
+    page.select_option("#grid_density", "compact")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    expect(page.locator("body")).to_have_class("density-compact")
+
+
+def _poster_grid_column_width(page) -> int:
+    poster_grid = page.locator(".poster-grid").first
+    return poster_grid.evaluate("el => parseInt(getComputedStyle(el).gridTemplateColumns.split(' ')[0])")
+
+
+def test_compact_density_actually_shrinks_poster_grid_columns(page, live_server):
+    """Regression: density-compact was landing on <body> correctly, but its
+    CSS rule only tweaked padding/font-size, never grid-template-columns -
+    so comfy and compact rendered as visually identical (caught by the
+    user looking at it, not by test_wishlist_page_applies_compact_density_
+    class/test_grid_density_select_applies_live_before_save above, since
+    those only assert the class name is present, not what its rule does).
+    This checks the real computed column width instead."""
+    page.goto(f"{live_server}/wishlist")
+    comfy_width = _poster_grid_column_width(page)
+
+    page.goto(f"{live_server}/settings")
+    page.select_option("#grid_density", "compact")
+    page.click('.settings-form button[type="submit"]')
+
+    page.goto(f"{live_server}/wishlist")
+    compact_width = _poster_grid_column_width(page)
+
+    # A plain "<" isn't strict enough: even an earlier buggy version of
+    # this rule (gap/padding tweaks only, no grid-template-columns change)
+    # produced a ~15% narrower column as an incidental side effect of the
+    # smaller gap (fewer/wider gaps -> auto-fill fits one more column ->
+    # the 1fr remainder splits thinner per column) - satisfying "<" without
+    # the fix actually mattering. --density-scale (base.html) now derives
+    # every poster-card dimension - grid column width, gaps, padding,
+    # button sizing - from one CSS variable via calc(), so a real density
+    # change produces a clearly bigger, proportional reduction across the
+    # whole card. (0.8 here is this test's own tolerance, not read from
+    # --density-scale - they're independent and happen to share a value.)
+    assert compact_width <= comfy_width * 0.8, (
+        f"compact ({compact_width}px) isn't meaningfully narrower than comfy "
+        f"({comfy_width}px) - a small difference here can be an accidental "
+        f"side effect of gap/padding changes, not an actual density change"
+    )
+
+
+def test_next_run_time_is_localized_by_js(page, live_server):
+    """The server only ever knows its own timezone - localizeTimes()
+    (base.html) rewrites each <time data-iso> element's text using the
+    browser's own locale/timezone via toLocaleString(), rather than
+    leaving the raw ISO string (or a server-timezone-only rendering) on
+    the page. live_server runs the app's real lifespan, so the scheduler
+    is actually running and each job has a real next_run_time."""
+    page.goto(f"{live_server}/settings")
+    time_el = page.locator("time.local-time").first
+    iso = time_el.get_attribute("data-iso")
+    assert iso
+
+    text = time_el.inner_text()
+    assert text != iso
+    assert "Not scheduled" not in text

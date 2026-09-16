@@ -24,7 +24,18 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     assert {"id", "title", "vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
 
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
-    assert {"log_level", "scheduler_interval_minutes", "asset_dir", "library_group_by", "nav_order"} <= settings_columns
+    assert {
+        "log_level",
+        "scheduler_interval_minutes",
+        "asset_dir",
+        "library_group_by",
+        "nav_order",
+        "theme",
+        "grid_density",
+        "disabled_jobs",
+        "check_library_cron",
+        "backup_cron",
+    } <= settings_columns
 
 
 def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
@@ -78,7 +89,16 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
     item_columns = {c["name"] for c in inspector.get_columns("mediaitem")}
     assert {"vote_average", "owned", "in_library", "media_type", "media_formats"} <= item_columns
     settings_columns = {c["name"] for c in inspector.get_columns("settings")}
-    assert {"asset_dir", "library_group_by", "nav_order"} <= settings_columns
+    assert {
+        "asset_dir",
+        "library_group_by",
+        "nav_order",
+        "theme",
+        "grid_density",
+        "disabled_jobs",
+        "check_library_cron",
+        "backup_cron",
+    } <= settings_columns
 
     with engine.connect() as conn:
         item_row = conn.execute(
@@ -96,7 +116,8 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
 
         settings_row = conn.execute(
             text(
-                "SELECT log_level, scheduler_interval_minutes, asset_dir, library_group_by, nav_order "
+                "SELECT log_level, scheduler_interval_minutes, asset_dir, library_group_by, nav_order, "
+                "theme, grid_density, disabled_jobs, check_library_cron, backup_cron "
                 "FROM settings WHERE id = 1"
             )
         ).one()
@@ -107,6 +128,11 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         # Raw connection, not the ORM - server_default is the literal JSON
         # text SQLite stored, not a Python list.
         assert settings_row.nav_order == '["wishlist", "library", "search", "settings"]'
+        assert settings_row.theme == "system"
+        assert settings_row.grid_density == "comfy"
+        assert settings_row.disabled_jobs == "[]"
+        assert settings_row.check_library_cron == "0 3 * * *"
+        assert settings_row.backup_cron == "0 3 * * *"
 
 
 def test_migrate_is_idempotent_when_run_twice(tmp_path):

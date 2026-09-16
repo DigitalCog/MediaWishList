@@ -14,6 +14,15 @@ from app.schemas import MediaItemCreate
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 VALID_LIBRARY_GROUP_BY = {"media_type", "format"}
 VALID_NAV_IDS = set(DEFAULT_NAV_ORDER)
+VALID_THEMES = {"system", "light", "dark"}
+VALID_GRID_DENSITIES = {"comfy", "compact"}
+
+
+def _validate_cron(field_name: str, cron_expr: str) -> None:
+    try:
+        scheduler.parse_cron(cron_expr)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"{field_name} is not a valid cron expression: {exc}") from exc
 
 
 def resolve_nav_order(nav_order: list[str]) -> list[str]:
@@ -222,9 +231,16 @@ def update_settings(
     asset_dir: str,
     library_group_by: str = "media_type",
     nav_order: list[str] | None = None,
+    theme: str = "system",
+    grid_density: str = "comfy",
+    disabled_jobs: list[str] | None = None,
+    check_library_cron: str = "0 3 * * *",
+    backup_cron: str = "0 3 * * *",
 ) -> Settings:
     if nav_order is None:
         nav_order = list(DEFAULT_NAV_ORDER)
+    if disabled_jobs is None:
+        disabled_jobs = []
     if LOG_LEVEL is not None and log_level != LOG_LEVEL:
         raise HTTPException(status_code=422, detail="log_level is set via the LOG_LEVEL environment variable")
     if SCHEDULER_INTERVAL_MINUTES is not None and scheduler_interval_minutes != SCHEDULER_INTERVAL_MINUTES:
@@ -246,6 +262,16 @@ def update_settings(
         )
     if len(nav_order) != len(VALID_NAV_IDS) or set(nav_order) != VALID_NAV_IDS:
         raise HTTPException(status_code=422, detail=f"nav_order must be a permutation of {sorted(VALID_NAV_IDS)}")
+    if theme not in VALID_THEMES:
+        raise HTTPException(status_code=422, detail=f"theme must be one of {sorted(VALID_THEMES)}")
+    if grid_density not in VALID_GRID_DENSITIES:
+        raise HTTPException(status_code=422, detail=f"grid_density must be one of {sorted(VALID_GRID_DENSITIES)}")
+    if not set(disabled_jobs) <= set(scheduler.TOGGLEABLE_JOBS):
+        raise HTTPException(
+            status_code=422, detail=f"disabled_jobs may only contain {sorted(scheduler.TOGGLEABLE_JOBS)}"
+        )
+    _validate_cron("check_library_cron", check_library_cron)
+    _validate_cron("backup_cron", backup_cron)
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -258,11 +284,21 @@ def update_settings(
     settings.asset_dir = asset_dir
     settings.library_group_by = library_group_by
     settings.nav_order = nav_order
+    settings.theme = theme
+    settings.grid_density = grid_density
+    settings.disabled_jobs = disabled_jobs
+    settings.check_library_cron = check_library_cron
+    settings.backup_cron = backup_cron
     session.add(settings)
     session.commit()
     session.refresh(settings)
 
     set_log_level(log_level)
     scheduler.reschedule_heartbeat(scheduler_interval_minutes)
-    scheduler.reschedule_library_check(scheduler_interval_minutes)
+    scheduler.reschedule_library_check(check_library_cron)
+    scheduler.reschedule_backup(backup_cron)
+    # Last: reschedule_* above recomputes next_run_time unconditionally,
+    # which would silently resume a paused job - set_disabled_jobs must run
+    # after them to be the final word on each toggleable job's pause state.
+    scheduler.set_disabled_jobs(disabled_jobs)
     return settings
