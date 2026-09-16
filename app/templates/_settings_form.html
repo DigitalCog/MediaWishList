@@ -1,39 +1,46 @@
 <form id="settings-form" class="settings-form" hx-post="/ui/settings" hx-target="#settings-form" hx-swap="outerHTML">
-    <div class="field">
-        <label for="log_level">Log level</label>
-        <select id="log_level" name="log_level"{% if log_level_locked %} disabled{% endif %}>
-            {% for level in ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] %}
-            <option value="{{ level }}"{% if level == settings.log_level %} selected{% endif %}>{{ level }}</option>
-            {% endfor %}
-        </select>
-        {% if log_level_locked %}<p class="muted">Set via the LOG_LEVEL environment variable.</p>{% endif %}
-    </div>
-    <div class="field">
-        <label for="scheduler_interval_minutes">Scheduler check interval (minutes)</label>
-        <input type="number" id="scheduler_interval_minutes" name="scheduler_interval_minutes" value="{{ settings.scheduler_interval_minutes }}" min="1"{% if scheduler_interval_locked %} disabled{% endif %}>
-        {% if scheduler_interval_locked %}<p class="muted">Set via the SCHEDULER_INTERVAL_MINUTES environment variable.</p>{% endif %}
-    </div>
-    <div class="field">
-        <label for="asset_dir">Poster cache directory</label>
-        <input type="text" id="asset_dir" name="asset_dir" value="{{ settings.asset_dir }}"{% if asset_dir_locked %} disabled{% endif %}>
-        {% if asset_dir_locked %}<p class="muted">Set via the ASSET_DIR environment variable.</p>{% endif %}
-    </div>
-    <div class="field">
-        <label for="library_group_by">Group Library by</label>
-        <select id="library_group_by" name="library_group_by">
-            <option value="media_type"{% if settings.library_group_by == "media_type" %} selected{% endif %}>Media Type (Movies/TV)</option>
-            <option value="format"{% if settings.library_group_by == "format" %} selected{% endif %}>Format (Blu-ray/DVD/Digital)</option>
-        </select>
-    </div>
-    <div class="field">
-        <label>Sidebar order</label>
-        <ul id="nav-order-list" class="nav-order-list" data-drag-list data-hidden-input="nav_order_input">
-            {% for nav_id in nav_order %}
-            <li class="nav-order-item" draggable="true" data-nav-id="{{ nav_id }}">{{ nav_labels[nav_id] }}</li>
-            {% endfor %}
-        </ul>
-        <input type="hidden" id="nav_order_input" name="nav_order" value="{{ nav_order | join(',') }}">
-        <p class="muted">Drag to reorder, then Save. The sidebar itself is locked - no accidental drags there.</p>
-    </div>
+    <section class="settings-section">
+        <h2>System</h2>
+        <div class="field">
+            <label for="log_level">Log level</label>
+            <select id="log_level" name="log_level"{% if log_level_locked %} disabled{% endif %}>
+                {% for level in ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] %}
+                <option value="{{ level }}"{% if level == settings.log_level %} selected{% endif %}>{{ level }}</option>
+                {% endfor %}
+            </select>
+            {% if log_level_locked %}<p class="muted">Set via the LOG_LEVEL environment variable.</p>{% endif %}
+        </div>
+        <div class="field">
+            <label for="scheduler_interval_minutes">Scheduler check interval (minutes)</label>
+            <input type="number" id="scheduler_interval_minutes" name="scheduler_interval_minutes" value="{{ settings.scheduler_interval_minutes }}" min="1"{% if scheduler_interval_locked %} disabled{% endif %}>
+            {% if scheduler_interval_locked %}<p class="muted">Set via the SCHEDULER_INTERVAL_MINUTES environment variable.</p>{% endif %}
+            <p class="muted">Also controls how often the SQLite backup job runs.</p>
+        </div>
+        <div class="field">
+            <label for="asset_dir">Poster cache directory</label>
+            <input type="text" id="asset_dir" name="asset_dir" value="{{ settings.asset_dir }}"{% if asset_dir_locked %} disabled{% endif %}>
+            {% if asset_dir_locked %}<p class="muted">Set via the ASSET_DIR environment variable.</p>{% endif %}
+        </div>
+    </section>
+    <section class="settings-section">
+        <h2>UI</h2>
+        <div class="field">
+            <label for="library_group_by">Group Library by</label>
+            <select id="library_group_by" name="library_group_by">
+                <option value="media_type"{% if settings.library_group_by == "media_type" %} selected{% endif %}>Media Type (Movies/TV)</option>
+                <option value="format"{% if settings.library_group_by == "format" %} selected{% endif %}>Format (Blu-ray/DVD/Digital)</option>
+            </select>
+        </div>
+        <div class="field">
+            <label>Sidebar order</label>
+            <ul id="nav-order-list" class="nav-order-list" data-drag-list data-hidden-input="nav_order_input">
+                {% for nav_id in nav_order %}
+                <li class="nav-order-item" draggable="true" data-nav-id="{{ nav_id }}">{{ nav_labels[nav_id] }}</li>
+                {% endfor %}
+            </ul>
+            <input type="hidden" id="nav_order_input" name="nav_order" value="{{ nav_order | join(',') }}">
+            <p class="muted">Drag to reorder, then Save. The sidebar itself is locked - no accidental drags there.</p>
+        </div>
+    </section>
     <button type="submit" class="add-btn">Save</button>
 </form>
