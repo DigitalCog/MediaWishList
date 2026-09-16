@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app import services, tmdb
@@ -248,6 +249,58 @@ def test_list_media_items_unrecognized_sort_falls_back_to_newest_first(client: T
 
     titles = [m.title for m in services.list_media_items(session, sort="not-a-real-sort")]
     assert titles == ["Second", "First"]
+
+
+def test_list_owned_media_items_returns_only_owned(client: TestClient, session, monkeypatch):
+    owned = _add_movie(client, monkeypatch, tmdb_id=1, title="Owned").json()
+    _add_movie(client, monkeypatch, tmdb_id=2, title="Not Owned")
+    client.patch(f"/media-items/{owned['id']}/owned", json={"owned": True})
+
+    titles = [m.title for m in services.list_owned_media_items(session)]
+    assert titles == ["Owned"]
+
+
+def test_list_owned_media_items_empty_when_nothing_owned(client: TestClient, session, monkeypatch):
+    _add_movie(client, monkeypatch, tmdb_id=1, title="Not Owned")
+
+    assert services.list_owned_media_items(session) == []
+
+
+def test_list_owned_media_items_respects_sort(client: TestClient, session, monkeypatch):
+    zebra = _add_movie(client, monkeypatch, tmdb_id=1, title="Zebra").json()
+    apple = _add_movie(client, monkeypatch, tmdb_id=2, title="Apple").json()
+    client.patch(f"/media-items/{zebra['id']}/owned", json={"owned": True})
+    client.patch(f"/media-items/{apple['id']}/owned", json={"owned": True})
+
+    titles = [m.title for m in services.list_owned_media_items(session, sort="title")]
+    assert titles == ["Apple", "Zebra"]
+
+
+def test_toggle_media_format_adds_then_removes(client: TestClient, session, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+
+    added = services.toggle_media_format(created["id"], "Blu-ray", session)
+    assert added.media_formats == ["Blu-ray"]
+
+    removed = services.toggle_media_format(created["id"], "Blu-ray", session)
+    assert removed.media_formats == []
+
+
+def test_toggle_media_format_preserves_other_formats(client: TestClient, session, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+    client.patch(f"/media-items/{created['id']}/owned", json={"owned": True})
+
+    services.toggle_media_format(created["id"], "Blu-ray", session)
+    result = services.toggle_media_format(created["id"], "DVD", session)
+    assert sorted(result.media_formats) == ["Blu-ray", "DVD"]
+
+
+def test_toggle_media_format_requires_owned_item(client: TestClient, session, monkeypatch):
+    created = _add_movie(client, monkeypatch, tmdb_id=1, title="Dune").json()
+
+    with pytest.raises(Exception):
+        services.toggle_media_format(created["id"], "Blu-ray", session)
 
 
 def test_get_media_item(client: TestClient, monkeypatch):

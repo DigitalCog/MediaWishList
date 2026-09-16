@@ -12,12 +12,18 @@ upstream or an alternative test client is available. (The other warning
 this used to cover, TestClient preferring httpx2 over httpx, is resolved —
 httpx2 is now a dev dependency.)
 """
+import socket
+import threading
+import time
+
+import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import library
+from app import database, library, main as main_module, scheduler
 from app.database import get_session
 from app.main import app
 
@@ -57,3 +63,52 @@ def client_fixture(session: Session):
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def live_server(tmp_path, monkeypatch):
+    """Runs the real app on a real TCP port against an isolated temp SQLite
+    DB, for Playwright browser tests - unlike the client fixture above,
+    a real browser can't be driven by TestClient's in-process ASGI
+    transport, so this needs an actual HTTP server and (unlike the client
+    fixture) the app's real lifespan (migrations, scheduler, posters dir)
+    does run.
+
+    database.engine/main.engine/scheduler.engine are three separate names
+    each bound via `from app.database import engine` at their own module's
+    import time - each needs patching individually; patching database.engine
+    alone leaves the other two pointing at the original real engine."""
+    temp_engine = create_engine(
+        f"sqlite:///{tmp_path / 'e2e.db'}", connect_args={"check_same_thread": False}
+    )
+    monkeypatch.setattr(database, "engine", temp_engine)
+    monkeypatch.setattr(main_module, "engine", temp_engine)
+    monkeypatch.setattr(scheduler, "engine", temp_engine)
+
+    port = _free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+
+    base_url = f"http://127.0.0.1:{port}"
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            httpx.get(f"{base_url}/health", timeout=0.5)
+            break
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("live_server did not start listening in time")
+
+    yield base_url
+
+    server.should_exit = True
+    thread.join(timeout=10)

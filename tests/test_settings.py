@@ -56,6 +56,16 @@ def test_get_settings_reasserts_env_asset_dir(session, monkeypatch, tmp_path):
     assert settings.asset_dir == str(tmp_path)
 
 
+def test_get_settings_defaults_library_group_by_to_media_type(session):
+    settings = services.get_settings(session)
+    assert settings.library_group_by == "media_type"
+
+
+def test_get_settings_defaults_nav_order(session):
+    settings = services.get_settings(session)
+    assert settings.nav_order == ["wishlist", "library", "search", "settings"]
+
+
 def test_update_settings_persists_and_applies(session, tmp_path):
     services.update_settings(
         session, log_level="DEBUG", scheduler_interval_minutes=45, asset_dir=str(tmp_path)
@@ -108,3 +118,86 @@ def test_update_settings_rejects_change_to_env_locked_asset_dir(session, monkeyp
         services.update_settings(
             session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path / "different")
         )
+
+
+def test_update_settings_persists_library_group_by(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        library_group_by="format",
+    )
+
+    assert services.get_settings(session).library_group_by == "format"
+
+
+def test_update_settings_defaults_library_group_by_to_media_type(session, tmp_path):
+    services.update_settings(session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path))
+
+    assert services.get_settings(session).library_group_by == "media_type"
+
+
+def test_update_settings_rejects_invalid_library_group_by(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            library_group_by="not_a_real_option",
+        )
+
+
+def test_update_settings_persists_nav_order(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        nav_order=["settings", "search", "library", "wishlist"],
+    )
+
+    assert services.get_settings(session).nav_order == ["settings", "search", "library", "wishlist"]
+
+
+def test_update_settings_rejects_nav_order_missing_an_item(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            nav_order=["wishlist", "library", "search"],
+        )
+
+
+def test_update_settings_rejects_nav_order_with_unknown_item(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            nav_order=["wishlist", "library", "search", "not_a_real_page"],
+        )
+
+
+def test_update_settings_rejects_nav_order_with_duplicate(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            nav_order=["wishlist", "wishlist", "search", "settings"],
+        )
+
+
+def test_resolve_nav_order_appends_missing_ids_at_the_end():
+    assert services.resolve_nav_order(["search", "wishlist"]) == ["search", "wishlist", "library", "settings"]
+
+
+def test_resolve_nav_order_leaves_a_complete_order_unchanged():
+    order = ["settings", "search", "library", "wishlist"]
+    assert services.resolve_nav_order(order) == order
