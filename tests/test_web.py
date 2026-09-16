@@ -464,12 +464,14 @@ def test_wishlist_page_applies_theme_data_attribute(client: TestClient, session)
         scheduler.shutdown_scheduler()
 
     response = client.get("/wishlist")
-    assert 'data-theme="dark"' in response.text
+    html_tag = re.search(r"<html[^>]*>", response.text).group(0)
+    assert 'data-theme="dark"' in html_tag
 
 
 def test_wishlist_page_omits_theme_attribute_for_system_default(client: TestClient):
     response = client.get("/wishlist")
-    assert "data-theme" not in response.text
+    html_tag = re.search(r"<html[^>]*>", response.text).group(0)
+    assert "data-theme" not in html_tag
 
 
 def test_settings_page_shows_grid_density_dropdown(client: TestClient):
@@ -506,12 +508,14 @@ def test_wishlist_page_applies_compact_density_class(client: TestClient, session
         scheduler.shutdown_scheduler()
 
     response = client.get("/wishlist")
-    assert "density-compact" in response.text
+    body_tag = re.search(r"<body[^>]*>", response.text).group(0)
+    assert "density-compact" in body_tag
 
 
 def test_wishlist_page_omits_density_class_for_default_comfy(client: TestClient):
     response = client.get("/wishlist")
-    assert "density-compact" not in response.text
+    body_tag = re.search(r"<body[^>]*>", response.text).group(0)
+    assert "density-compact" not in body_tag
 
 
 def test_settings_page_shows_scheduled_job_checkboxes(client: TestClient):

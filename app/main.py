@@ -77,7 +77,7 @@ async def lifespan(app: FastAPI):
         settings = services.get_settings(session)
     set_log_level(settings.log_level)
     posters.set_asset_dir(settings.asset_dir)
-    start_scheduler(settings.scheduler_interval_minutes)
+    start_scheduler(settings.scheduler_interval_minutes, disabled_jobs=settings.disabled_jobs)
     yield
     shutdown_scheduler()
 

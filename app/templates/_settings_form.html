@@ -21,9 +21,33 @@
             <input type="text" id="asset_dir" name="asset_dir" value="{{ settings.asset_dir }}"{% if asset_dir_locked %} disabled{% endif %}>
             {% if asset_dir_locked %}<p class="muted">Set via the ASSET_DIR environment variable.</p>{% endif %}
         </div>
+        <div class="field">
+            <label>Scheduled jobs</label>
+            {% for job_id in toggleable_jobs %}
+            <label class="checkbox-label">
+                <input type="checkbox" name="enabled_jobs" value="{{ job_id }}"{% if job_id not in settings.disabled_jobs %} checked{% endif %}>
+                {{ job_labels[job_id] }}
+            </label>
+            {% endfor %}
+        </div>
     </section>
     <section class="settings-section">
         <h2>UI</h2>
+        <div class="field">
+            <label for="theme">Theme</label>
+            <select id="theme" name="theme">
+                <option value="system"{% if settings.theme == "system" %} selected{% endif %}>System</option>
+                <option value="light"{% if settings.theme == "light" %} selected{% endif %}>Light</option>
+                <option value="dark"{% if settings.theme == "dark" %} selected{% endif %}>Dark</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="grid_density">Grid density</label>
+            <select id="grid_density" name="grid_density">
+                <option value="comfy"{% if settings.grid_density == "comfy" %} selected{% endif %}>Comfy</option>
+                <option value="compact"{% if settings.grid_density == "compact" %} selected{% endif %}>Compact</option>
+            </select>
+        </div>
         <div class="field">
             <label for="library_group_by">Group Library by</label>
             <select id="library_group_by" name="library_group_by">

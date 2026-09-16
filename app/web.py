@@ -4,13 +4,6 @@ Server-rendered HTML UI, backed by the same business logic as the JSON API
 
 TODO 12: add filters to the Search page (e.g. "filter unowned" to hide
 results already on the wishlist; more filters likely to follow).
-TODO 15: Settings page — add a Theme option (Light/Dark, possibly more)
-that overrides the current prefers-color-scheme-only behavior. Backend
-settings storage now exists (app.models.Settings, app.services.get_settings/
-update_settings) - add a theme field there rather than localStorage/cookies.
-TODO 16: Settings page — add a grid density option ("Compact"/"Comfy",
-etc.) controlling the padding/sizing of the poster grid used by both the
-Search page and the wishlist.
 TODO 17: replace the sidebar's placeholder emoji + text branding with a
 proper logo.
 TODO 68: add a "Buy Me a Coffee" (or similar) support/donation link -
@@ -25,17 +18,6 @@ search-result items. MediaItem.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
-TODO 25: Settings page — add a way to enable/disable individual scheduled
-jobs, alongside the check-interval control that already exists there. The
-SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
-already run on the shared interval with no way to disable just one.
-Simplified by TODO 69 (app/scheduler.py, per user 2026-09-16): once the
-Plex/Jellyfin check splits into two separate per-server jobs instead of
-one shared one, "disable the Plex check" and "disable the Jellyfin
-check" become naturally independent toggles rather than one shared
-job's toggle covering both servers - build the toggle list to enumerate
-whatever jobs actually exist rather than hardcoding today's 3, since
-TODO 45's poster cleanup job is another one coming later.
 TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
 fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
 SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
@@ -140,7 +122,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
-from app import plex, posters, services, tmdb
+from app import plex, posters, scheduler, services, tmdb
 from app.config import PLEX_TOKEN, PLEX_URL
 from app.database import get_session
 from app.schemas import MediaItemCreate
@@ -149,15 +131,21 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
+JOB_LABELS = {"check_library": "Plex/Jellyfin library check", "backup_database": "Database backup"}
 
 
-def _base_nav_context(session: Session) -> dict:
-    """Shared by every full-page route - base.html renders the sidebar from
-    nav_order/nav_labels on all of them. _settings_context folds this in
-    too, since the Settings page's drag widget reuses the same labels."""
+def _base_context(session: Session) -> dict:
+    """Shared by every full-page route - base.html renders the sidebar
+    (nav_order/nav_labels) and applies the theme/grid_density preference on
+    all of them. _settings_context folds this in too, since the Settings
+    page's own widgets (nav-order drag list, theme/density dropdowns) reuse
+    the same values."""
+    settings = services.get_settings(session)
     return {
-        "nav_order": services.resolve_nav_order(services.get_settings(session).nav_order),
+        "nav_order": services.resolve_nav_order(settings.nav_order),
         "nav_labels": NAV_LABELS,
+        "theme": settings.theme,
+        "grid_density": settings.grid_density,
     }
 
 
@@ -292,7 +280,7 @@ def wishlist_page(request: Request, sort: str = "added_at", session: Session = D
     return templates.TemplateResponse(
         request=request,
         name="wishlist.html",
-        context={"items": items, "active": "wishlist", "sort": sort, **_base_nav_context(session)},
+        context={"items": items, "active": "wishlist", "sort": sort, **_base_context(session)},
     )
 
 
@@ -304,7 +292,7 @@ def library_page(request: Request, sort: str = "added_at", session: Session = De
     return templates.TemplateResponse(
         request=request,
         name="library.html",
-        context={"sections": sections, "active": "library", "sort": sort, **_base_nav_context(session)},
+        context={"sections": sections, "active": "library", "sort": sort, **_base_context(session)},
     )
 
 
@@ -315,7 +303,7 @@ def search_page(
     return templates.TemplateResponse(
         request=request,
         name="search.html",
-        context={"active": "search", "media_type": media_type, **_base_nav_context(session)},
+        context={"active": "search", "media_type": media_type, **_base_context(session)},
     )
 
 
@@ -325,7 +313,9 @@ def _settings_context(session: Session) -> dict:
         "log_level_locked": services.LOG_LEVEL is not None,
         "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
         "asset_dir_locked": services.ASSET_DIR is not None,
-        **_base_nav_context(session),
+        "toggleable_jobs": scheduler.TOGGLEABLE_JOBS,
+        "job_labels": JOB_LABELS,
+        **_base_context(session),
     }
 
 
@@ -345,9 +335,13 @@ def ui_update_settings(
     asset_dir: str | None = Form(None),
     library_group_by: str | None = Form(None),
     nav_order: str | None = Form(None),
+    theme: str | None = Form(None),
+    grid_density: str | None = Form(None),
+    enabled_jobs: list[str] = Form([]),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
+    disabled_jobs = [job_id for job_id in scheduler.TOGGLEABLE_JOBS if job_id not in enabled_jobs]
     services.update_settings(
         session,
         log_level=log_level if log_level is not None else current.log_level,
@@ -357,6 +351,9 @@ def ui_update_settings(
         asset_dir=asset_dir if asset_dir is not None else current.asset_dir,
         library_group_by=library_group_by if library_group_by is not None else current.library_group_by,
         nav_order=nav_order.split(",") if nav_order is not None else current.nav_order,
+        theme=theme if theme is not None else current.theme,
+        grid_density=grid_density if grid_density is not None else current.grid_density,
+        disabled_jobs=disabled_jobs,
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)

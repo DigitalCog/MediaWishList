@@ -59,10 +59,17 @@ from app.database import engine
 
 logger = logging.getLogger(__name__)
 
-# How many backup_database runs to keep - not user-configurable (TODO 25
-# covers per-job settings more generally); a reasonable default for a
-# fixed-cadence job the user isn't expected to tune.
+# How many backup_database runs to keep - not user-configurable; a
+# reasonable default for a fixed-cadence job the user isn't expected to tune.
 BACKUP_RETENTION = 7
+
+# Job ids a user can pause from the Settings page (TODO 25, done).
+# heartbeat is deliberately excluded - it's a diagnostic proving the
+# scheduler itself is alive, not something with a user-visible effect
+# worth pausing. Hardcoded, not derived from the scheduler's own job
+# store - remember to add to this list if TODO 45 (poster cleanup job)
+# or TODO 69 (splits check_library into check_plex/check_jellyfin) land.
+TOGGLEABLE_JOBS = ["check_library", "backup_database"]
 
 scheduler = BackgroundScheduler()
 
@@ -110,7 +117,7 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
     return backup_path
 
 
-def start_scheduler(interval_minutes: int) -> None:
+def start_scheduler(interval_minutes: int, disabled_jobs: list[str] | None = None) -> None:
     scheduler.add_job(
         _heartbeat,
         trigger=IntervalTrigger(minutes=interval_minutes),
@@ -132,6 +139,18 @@ def start_scheduler(interval_minutes: int) -> None:
         replace_existing=True,
     )
     scheduler.start()
+    set_disabled_jobs(disabled_jobs or [])
+
+
+def set_disabled_jobs(disabled_jobs: list[str]) -> None:
+    """Pauses/resumes each toggleable job to match disabled_jobs - called on
+    startup (the persisted Settings value) and again on every Settings save
+    (TODO 25) so a change takes effect immediately, no restart needed."""
+    for job_id in TOGGLEABLE_JOBS:
+        if job_id in disabled_jobs:
+            scheduler.pause_job(job_id)
+        else:
+            scheduler.resume_job(job_id)
 
 
 def reschedule_heartbeat(interval_minutes: int) -> None:

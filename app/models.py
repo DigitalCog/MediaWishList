@@ -66,3 +66,13 @@ class Settings(SQLModel, table=True):
         default_factory=lambda: list(DEFAULT_NAV_ORDER),
         sa_column=Column(JSON, nullable=False, server_default='["wishlist", "library", "search", "settings"]'),
     )
+    # "system" (follow the OS/browser's prefers-color-scheme, today's only
+    # behavior), "light", or "dark" - applied via a data-theme attribute on
+    # <html> that overrides the prefers-color-scheme media query.
+    theme: str = "system"
+    # "comfy" (today's spacing) or "compact" - applied via a body class
+    # shared by the Wishlist/Search/Library poster grids.
+    grid_density: str = "comfy"
+    # Scheduler job ids the user has paused (app.scheduler.TOGGLEABLE_JOBS)
+    # - heartbeat is never in this list, it isn't user-toggleable.
+    disabled_jobs: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
