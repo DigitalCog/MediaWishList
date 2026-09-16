@@ -417,8 +417,11 @@
             min-width: 11rem;
         }
 
-        .plex-status {
-            max-width: 420px;
+        /* Generic media-server connection status pill - Plex today, reused
+           as-is (same width/styling) for Jellyfin (TODO 41) once it exists,
+           so every server's status box lines up at the same size. */
+        .server-status {
+            max-width: 200px;
             margin-bottom: 1.5rem;
             padding: 0.6rem 0.9rem;
             border-radius: 8px;
@@ -426,9 +429,9 @@
             font-size: 0.9rem;
         }
 
-        .plex-status.connected { border-color: var(--accent); color: var(--accent); }
-        .plex-status.error { border-color: var(--danger); color: var(--danger); }
-        .plex-status.not-configured { color: var(--muted); }
+        .server-status.connected { border-color: var(--accent); color: var(--accent); }
+        .server-status.error { border-color: var(--danger); color: var(--danger); }
+        .server-status.not-configured { color: var(--muted); }
 
         .library-section { margin-bottom: 2rem; }
         .library-section h2 {

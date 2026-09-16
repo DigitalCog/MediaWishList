@@ -1,7 +1,7 @@
 {% if status == "connected" %}
-<div id="plex-status" class="plex-status connected">Plex: Connected</div>
+<div id="plex-status" class="server-status connected">Plex: Connected</div>
 {% elif status == "error" %}
-<div id="plex-status" class="plex-status error">Plex: Error - check PLEX_HOST/PLEX_PORT/PLEX_TOKEN</div>
+<div id="plex-status" class="server-status error">Plex: Error - check PLEX_HOST/PLEX_PORT/PLEX_TOKEN</div>
 {% else %}
-<div id="plex-status" class="plex-status not-configured">Plex: Not configured</div>
+<div id="plex-status" class="server-status not-configured">Plex: Not configured</div>
 {% endif %}
