@@ -97,6 +97,9 @@
 
         .nav-link:hover { background: var(--bg); }
 
+        #nav-links .nav-link { cursor: grab; }
+        #nav-links .nav-link.dragging { opacity: 0.4; cursor: grabbing; }
+
         .nav-link.active {
             background: var(--accent-soft);
             color: var(--accent);
@@ -363,10 +366,12 @@
     <div class="app">
         <nav class="sidebar">
             <div class="brand">🎬 Media Wishlist</div>
-            <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/wishlist">Wishlist</a>
-            <a class="nav-link{{ ' active' if active == 'library' else '' }}" href="/library">Library</a>
-            <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search">Search</a>
-            <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings">Settings</a>
+            <div id="nav-links">
+                <a class="nav-link{{ ' active' if active == 'wishlist' else '' }}" href="/wishlist" draggable="true" data-nav-id="wishlist">Wishlist</a>
+                <a class="nav-link{{ ' active' if active == 'library' else '' }}" href="/library" draggable="true" data-nav-id="library">Library</a>
+                <a class="nav-link{{ ' active' if active == 'search' else '' }}" href="/search" draggable="true" data-nav-id="search">Search</a>
+                <a class="nav-link{{ ' active' if active == 'settings' else '' }}" href="/settings" draggable="true" data-nav-id="settings">Settings</a>
+            </div>
             <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
         </nav>
         <div class="main">
@@ -375,5 +380,73 @@
             </main>
         </div>
     </div>
+    <script>
+        // Sidebar drag-to-reorder (TODO 63: desktop mouse only - the native
+        // HTML5 Drag and Drop API used here has no real touch support, so
+        // reordering isn't currently possible on mobile). Order is a
+        // per-browser preference (localStorage), not shared app state - this
+        // app has one shared wishlist/library per instance, no per-user
+        // accounts (TODO 30), so there's no natural place to store a
+        // per-person nav order server-side.
+        (function () {
+            var container = document.getElementById("nav-links");
+            if (!container) return;
+            var STORAGE_KEY = "navOrder";
+
+            function applySavedOrder() {
+                var saved;
+                try {
+                    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                } catch (e) {
+                    saved = null;
+                }
+                if (!Array.isArray(saved)) return;
+                var byId = {};
+                Array.from(container.children).forEach(function (el) {
+                    byId[el.dataset.navId] = el;
+                });
+                // Links not present in a saved order (e.g. a nav item added
+                // after the order was saved) are left wherever appendChild
+                // never moved them from - their original, trailing position.
+                saved.forEach(function (id) {
+                    if (byId[id]) container.appendChild(byId[id]);
+                });
+            }
+
+            function saveCurrentOrder() {
+                var order = Array.from(container.children).map(function (el) {
+                    return el.dataset.navId;
+                });
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(order));
+                } catch (e) {
+                    // Private browsing / storage disabled - reordering just
+                    // won't persist across reloads.
+                }
+            }
+
+            applySavedOrder();
+
+            var dragged = null;
+            Array.from(container.children).forEach(function (link) {
+                link.addEventListener("dragstart", function () {
+                    dragged = link;
+                    link.classList.add("dragging");
+                });
+                link.addEventListener("dragend", function () {
+                    link.classList.remove("dragging");
+                    dragged = null;
+                    saveCurrentOrder();
+                });
+                link.addEventListener("dragover", function (e) {
+                    e.preventDefault();
+                    if (!dragged || dragged === link) return;
+                    var rect = link.getBoundingClientRect();
+                    var before = (e.clientY - rect.top) < rect.height / 2;
+                    container.insertBefore(dragged, before ? link : link.nextSibling);
+                });
+            });
+        })();
+    </script>
 </body>
 </html>
