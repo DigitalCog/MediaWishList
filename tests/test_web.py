@@ -565,6 +565,87 @@ def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client
         scheduler.shutdown_scheduler()
 
 
+def test_settings_page_shows_per_job_interval_inputs(client: TestClient):
+    response = client.get("/settings")
+    assert 'name="check_library_interval_minutes"' in response.text
+    assert 'value="60"' in response.text
+    assert 'name="backup_interval_hours"' in response.text
+    assert 'value="24"' in response.text
+
+
+def test_settings_page_shows_next_run_time_when_scheduler_running(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.get("/settings")
+    finally:
+        scheduler.shutdown_scheduler()
+    assert "Next run:" in response.text
+
+
+def test_settings_page_shows_not_scheduled_when_scheduler_not_running(client: TestClient):
+    """The TestClient fixture never runs the app's lifespan, so the
+    scheduler isn't started for most tests - the page must render that
+    gracefully instead of crashing on a missing job."""
+    response = client.get("/settings")
+    assert response.status_code == 200
+    assert "Not scheduled" in response.text
+
+
+def test_ui_settings_updates_check_library_interval(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "check_library_interval_minutes": 15,
+                "enabled_jobs": ["check_library", "backup_database"],
+            },
+        )
+        job = scheduler.scheduler.get_job("check_library")
+        assert job.trigger.interval.total_seconds() == 15 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'name="check_library_interval_minutes" value="15"' in response.text
+
+
+def test_ui_settings_updates_backup_interval(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "backup_interval_hours": 6,
+                "enabled_jobs": ["check_library", "backup_database"],
+            },
+        )
+        job = scheduler.scheduler.get_job("backup_database")
+        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'name="backup_interval_hours" value="6"' in response.text
+
+
+def test_ui_settings_rejects_non_positive_check_library_interval(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "check_library_interval_minutes": 0,
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_sidebar_links_are_not_draggable(client: TestClient):
     """The live sidebar itself must never be draggable - a held/dragged
     click during normal navigation must not be able to reorder it by

@@ -296,6 +296,78 @@ def test_update_settings_applies_disabled_jobs_to_the_live_scheduler(session, tm
     assert scheduler.scheduler.get_job("check_library").next_run_time is not None
 
 
+def test_get_settings_defaults_check_library_interval_minutes(session):
+    assert services.get_settings(session).check_library_interval_minutes == 60
+
+
+def test_get_settings_defaults_backup_interval_hours(session):
+    assert services.get_settings(session).backup_interval_hours == 24
+
+
+def test_update_settings_persists_check_library_interval_minutes(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        check_library_interval_minutes=15,
+    )
+
+    assert services.get_settings(session).check_library_interval_minutes == 15
+
+
+def test_update_settings_rejects_non_positive_check_library_interval(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            check_library_interval_minutes=0,
+        )
+
+
+def test_update_settings_persists_backup_interval_hours(session, tmp_path):
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path), backup_interval_hours=6
+    )
+
+    assert services.get_settings(session).backup_interval_hours == 6
+
+
+def test_update_settings_rejects_non_positive_backup_interval(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            backup_interval_hours=0,
+        )
+
+
+def test_update_settings_applies_check_library_interval_to_the_live_scheduler(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        check_library_interval_minutes=15,
+    )
+
+    job = scheduler.scheduler.get_job("check_library")
+    assert job.trigger.interval.total_seconds() == 15 * 60
+
+
+def test_update_settings_applies_backup_interval_to_the_live_scheduler(session, tmp_path):
+    services.update_settings(
+        session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path), backup_interval_hours=6
+    )
+
+    job = scheduler.scheduler.get_job("backup_database")
+    assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+
+
 def test_resolve_nav_order_appends_missing_ids_at_the_end():
     assert services.resolve_nav_order(["search", "wishlist"]) == ["search", "wishlist", "library", "settings"]
 

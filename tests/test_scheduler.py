@@ -68,6 +68,67 @@ def test_reschedule_library_check_changes_interval():
         scheduler.shutdown_scheduler()
 
 
+def test_start_scheduler_check_library_uses_its_own_interval_when_given():
+    """check_library no longer has to share heartbeat's interval - passing
+    check_library_interval_minutes gives it an independent cadence."""
+    scheduler.start_scheduler(30, check_library_interval_minutes=15)
+    try:
+        heartbeat = scheduler.scheduler.get_job("heartbeat")
+        check_library = scheduler.scheduler.get_job("check_library")
+        assert heartbeat.trigger.interval.total_seconds() == 30 * 60
+        assert check_library.trigger.interval.total_seconds() == 15 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_check_library_falls_back_to_interval_minutes():
+    """When check_library_interval_minutes isn't given, check_library keeps
+    following interval_minutes - preserves the pre-per-job-interval
+    behavior for callers that don't care about the new field."""
+    scheduler.start_scheduler(30)
+    try:
+        check_library = scheduler.scheduler.get_job("check_library")
+        assert check_library.trigger.interval.total_seconds() == 30 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_backup_uses_custom_interval_hours():
+    scheduler.start_scheduler(30, backup_interval_hours=6)
+    try:
+        job = scheduler.scheduler.get_job("backup_database")
+        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_reschedule_backup_changes_interval():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.reschedule_backup(6)
+        job = scheduler.scheduler.get_job("backup_database")
+        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_get_next_run_time_returns_a_datetime_for_a_running_job():
+    scheduler.start_scheduler(30)
+    try:
+        next_run = scheduler.get_next_run_time("check_library")
+        assert next_run is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_get_next_run_time_returns_none_for_a_paused_job():
+    scheduler.start_scheduler(30, disabled_jobs=["check_library"])
+    try:
+        assert scheduler.get_next_run_time("check_library") is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
 def test_heartbeat_is_not_toggleable():
     """Diagnostic-only - proving the scheduler itself is alive isn't
     something a user needs to pause, unlike the two jobs with real
