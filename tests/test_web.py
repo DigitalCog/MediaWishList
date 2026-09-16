@@ -391,6 +391,26 @@ def test_ui_toggle_media_format_adds_and_removes(client: TestClient, monkeypatch
     assert client.get(f"/media-items/{item_id}").json()["media_formats"] == []
 
 
+def test_settings_page_groups_fields_into_plex_system_ui_sections(client: TestClient):
+    response = client.get("/settings")
+
+    plex_pos = response.text.index("<h2>Plex</h2>")
+    system_pos = response.text.index("<h2>System</h2>")
+    ui_pos = response.text.index("<h2>UI</h2>")
+    assert plex_pos < system_pos < ui_pos
+
+    # Plex: just the status indicator, nothing else.
+    assert plex_pos < response.text.index('id="plex-status"') < system_pos
+
+    # System: log level, scheduler interval, poster cache dir.
+    for field in ["log_level", "scheduler_interval_minutes", "asset_dir"]:
+        assert system_pos < response.text.index(f'name="{field}"') < ui_pos
+
+    # UI: library grouping, sidebar order.
+    for field in ["library_group_by", "nav_order"]:
+        assert response.text.index(f'name="{field}"') > ui_pos
+
+
 def test_settings_page_shows_library_group_by_dropdown(client: TestClient):
     response = client.get("/settings")
     assert 'name="library_group_by"' in response.text
