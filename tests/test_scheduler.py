@@ -93,11 +93,23 @@ def test_start_scheduler_check_library_falls_back_to_interval_minutes():
         scheduler.shutdown_scheduler()
 
 
-def test_start_scheduler_backup_uses_custom_interval_hours():
-    scheduler.start_scheduler(30, backup_interval_hours=6)
+def test_start_scheduler_backup_uses_custom_interval_minutes():
+    """reschedule_backup/start_scheduler's backup param is always minutes -
+    app.services.interval_to_minutes handles the user's amount+unit choice
+    (minutes or hours) before it ever reaches app.scheduler."""
+    scheduler.start_scheduler(30, backup_interval_minutes=90)
     try:
         job = scheduler.scheduler.get_job("backup_database")
-        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+        assert job.trigger.interval.total_seconds() == 90 * 60
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_backup_defaults_to_24_hours_when_not_given():
+    scheduler.start_scheduler(30)
+    try:
+        job = scheduler.scheduler.get_job("backup_database")
+        assert job.trigger.interval.total_seconds() == 24 * 60 * 60
     finally:
         scheduler.shutdown_scheduler()
 
@@ -105,9 +117,9 @@ def test_start_scheduler_backup_uses_custom_interval_hours():
 def test_reschedule_backup_changes_interval():
     scheduler.start_scheduler(30)
     try:
-        scheduler.reschedule_backup(6)
+        scheduler.reschedule_backup(360)
         job = scheduler.scheduler.get_job("backup_database")
-        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+        assert job.trigger.interval.total_seconds() == 360 * 60
     finally:
         scheduler.shutdown_scheduler()
 

@@ -79,8 +79,12 @@ async def lifespan(app: FastAPI):
     posters.set_asset_dir(settings.asset_dir)
     start_scheduler(
         settings.scheduler_interval_minutes,
-        check_library_interval_minutes=settings.check_library_interval_minutes,
-        backup_interval_hours=settings.backup_interval_hours,
+        check_library_interval_minutes=services.interval_to_minutes(
+            settings.check_library_interval_amount, settings.check_library_interval_unit
+        ),
+        backup_interval_minutes=services.interval_to_minutes(
+            settings.backup_interval_amount, settings.backup_interval_unit
+        ),
         disabled_jobs=settings.disabled_jobs,
     )
     yield

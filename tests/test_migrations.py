@@ -33,6 +33,10 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
         "theme",
         "grid_density",
         "disabled_jobs",
+        "check_library_interval_amount",
+        "check_library_interval_unit",
+        "backup_interval_amount",
+        "backup_interval_unit",
     } <= settings_columns
 
 
@@ -94,6 +98,10 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         "theme",
         "grid_density",
         "disabled_jobs",
+        "check_library_interval_amount",
+        "check_library_interval_unit",
+        "backup_interval_amount",
+        "backup_interval_unit",
     } <= settings_columns
 
     with engine.connect() as conn:
@@ -113,7 +121,9 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         settings_row = conn.execute(
             text(
                 "SELECT log_level, scheduler_interval_minutes, asset_dir, library_group_by, nav_order, "
-                "theme, grid_density, disabled_jobs FROM settings WHERE id = 1"
+                "theme, grid_density, disabled_jobs, check_library_interval_amount, "
+                "check_library_interval_unit, backup_interval_amount, backup_interval_unit "
+                "FROM settings WHERE id = 1"
             )
         ).one()
         assert settings_row.log_level == "DEBUG"
@@ -126,6 +136,10 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         assert settings_row.theme == "system"
         assert settings_row.grid_density == "comfy"
         assert settings_row.disabled_jobs == "[]"
+        assert settings_row.check_library_interval_amount == 60
+        assert settings_row.check_library_interval_unit == "minutes"
+        assert settings_row.backup_interval_amount == 24
+        assert settings_row.backup_interval_unit == "hours"
 
 
 def test_migrate_is_idempotent_when_run_twice(tmp_path):

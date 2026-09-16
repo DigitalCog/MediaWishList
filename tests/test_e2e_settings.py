@@ -139,3 +139,20 @@ def test_compact_density_actually_shrinks_poster_grid_columns(page, live_server)
         f"({comfy_width}px) - a small difference here can be an accidental "
         f"side effect of gap/padding changes, not an actual density change"
     )
+
+
+def test_next_run_time_is_localized_by_js(page, live_server):
+    """The server only ever knows its own timezone - localizeTimes()
+    (base.html) rewrites each <time data-iso> element's text using the
+    browser's own locale/timezone via toLocaleString(), rather than
+    leaving the raw ISO string (or a server-timezone-only rendering) on
+    the page. live_server runs the app's real lifespan, so the scheduler
+    is actually running and each job has a real next_run_time."""
+    page.goto(f"{live_server}/settings")
+    time_el = page.locator("time.local-time").first
+    iso = time_el.get_attribute("data-iso")
+    assert iso
+
+    text = time_el.inner_text()
+    assert text != iso
+    assert "Not scheduled" not in text

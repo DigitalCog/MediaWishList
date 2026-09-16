@@ -315,14 +315,12 @@
         }
 
         .settings-form {
-            max-width: 420px;
             display: flex;
             flex-direction: column;
             gap: 1.25rem;
         }
 
         .settings-section {
-            max-width: 420px;
             display: flex;
             flex-direction: column;
             gap: 1.25rem;
@@ -350,6 +348,7 @@
         .settings-form select,
         .settings-form input[type="text"],
         .settings-form input[type="number"] {
+            max-width: 320px;
             padding: 0.6rem 0.8rem;
             font-size: 0.95rem;
             font-family: inherit;
@@ -357,6 +356,17 @@
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: 8px;
+        }
+
+        .interval-control {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .interval-control input[type="number"] {
+            width: 4.5rem;
+            max-width: none;
         }
 
         .settings-form select:disabled,
@@ -578,6 +588,24 @@
 
         document.addEventListener("DOMContentLoaded", initSettingsPreview);
         document.body.addEventListener("htmx:afterSwap", initSettingsPreview);
+
+        // Localizes each scheduled job's "Next run" <time data-iso="..."> to
+        // the viewer's own locale/timezone (per user) - the server only ever
+        // knows its own timezone, so this has to happen client-side.
+        function localizeTimes() {
+            document.querySelectorAll("time.local-time[data-iso]").forEach(function (el) {
+                if (!el.dataset.iso) return;
+                var date = new Date(el.dataset.iso);
+                if (isNaN(date.getTime())) return;
+                el.textContent = date.toLocaleString(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                });
+            });
+        }
+
+        document.addEventListener("DOMContentLoaded", localizeTimes);
+        document.body.addEventListener("htmx:afterSwap", localizeTimes);
     </script>
 </body>
 </html>

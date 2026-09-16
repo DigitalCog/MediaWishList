@@ -9,6 +9,17 @@ their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
 
+TODO 71: a scheduled database maintenance job - SQLite VACUUM (reclaims
+space left behind by deletes/updates - the free list just grows
+otherwise) and/or PRAGMA integrity_check, distinct from backup_database
+(which only ever copies the file, never touches its internal layout)
+and TODO 45 (poster files, not the DB itself). Not covered by
+docs/Backups.md today. Needs its own cadence decision (VACUUM briefly
+locks the whole DB, so probably a slower cadence than backup, not tied
+to scheduler_interval_minutes) and should plug into the same per-job
+interval + enable/disable pattern (TODO 25, done) check_library/
+backup_database already use once it exists - a 3rd entry in
+TOGGLEABLE_JOBS/app.web.JOB_INTERVAL_FIELDS/JOB_LABELS.
 TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
 Similar in shape to _backup_database: list the files under
 posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
@@ -120,7 +131,7 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
 def start_scheduler(
     interval_minutes: int,
     check_library_interval_minutes: int | None = None,
-    backup_interval_hours: int = 24,
+    backup_interval_minutes: int | None = None,
     disabled_jobs: list[str] | None = None,
 ) -> None:
     scheduler.add_job(
@@ -134,14 +145,16 @@ def start_scheduler(
         # check_library_interval_minutes is its own field (TODO 25) - falls
         # back to interval_minutes only when not given, e.g. by callers that
         # don't care about it (tests mostly, real startup always passes
-        # settings.check_library_interval_minutes explicitly).
+        # app.services.interval_to_minutes(settings.check_library_interval_amount, ...)).
         trigger=IntervalTrigger(minutes=check_library_interval_minutes or interval_minutes),
         id="check_library",
         replace_existing=True,
     )
     scheduler.add_job(
         _backup_database,
-        trigger=IntervalTrigger(hours=backup_interval_hours),
+        # Same fallback pattern - 24h (1440 min) matches the old hardcoded
+        # default when the real per-job value isn't given.
+        trigger=IntervalTrigger(minutes=backup_interval_minutes or 24 * 60),
         id="backup_database",
         replace_existing=True,
     )
@@ -168,8 +181,8 @@ def reschedule_library_check(interval_minutes: int) -> None:
     scheduler.reschedule_job("check_library", trigger=IntervalTrigger(minutes=interval_minutes))
 
 
-def reschedule_backup(interval_hours: int) -> None:
-    scheduler.reschedule_job("backup_database", trigger=IntervalTrigger(hours=interval_hours))
+def reschedule_backup(interval_minutes: int) -> None:
+    scheduler.reschedule_job("backup_database", trigger=IntervalTrigger(minutes=interval_minutes))
 
 
 def get_next_run_time(job_id: str) -> datetime | None:

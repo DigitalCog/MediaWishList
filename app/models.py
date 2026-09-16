@@ -77,6 +77,11 @@ class Settings(SQLModel, table=True):
     # - heartbeat is never in this list, it isn't user-toggleable.
     disabled_jobs: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
     # check_library/backup_database's own cadence - independent of
-    # scheduler_interval_minutes, which now only drives heartbeat.
-    check_library_interval_minutes: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
-    backup_interval_hours: int = 24
+    # scheduler_interval_minutes, which now only drives heartbeat. Each is
+    # an amount + unit pair (unit: "minutes" or "hours", user's choice) -
+    # see app.services.interval_to_minutes for the conversion actually fed
+    # to app.scheduler, which only ever deals in total minutes.
+    check_library_interval_amount: int = DEFAULT_SCHEDULER_INTERVAL_MINUTES
+    check_library_interval_unit: str = "minutes"
+    backup_interval_amount: int = 24
+    backup_interval_unit: str = "hours"

@@ -567,10 +567,15 @@ def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client
 
 def test_settings_page_shows_per_job_interval_inputs(client: TestClient):
     response = client.get("/settings")
-    assert 'name="check_library_interval_minutes"' in response.text
-    assert 'value="60"' in response.text
-    assert 'name="backup_interval_hours"' in response.text
-    assert 'value="24"' in response.text
+    assert 'name="check_library_interval_amount" value="60"' in response.text
+    assert 'name="check_library_interval_unit"' in response.text
+    assert 'name="backup_interval_amount" value="24"' in response.text
+    assert 'name="backup_interval_unit"' in response.text
+
+
+def test_settings_page_shows_every_before_each_interval(client: TestClient):
+    response = client.get("/settings")
+    assert response.text.count("Every") == 3  # heartbeat + check_library + backup_database
 
 
 def test_settings_page_shows_next_run_time_when_scheduler_running(client: TestClient):
@@ -600,16 +605,18 @@ def test_ui_settings_updates_check_library_interval(client: TestClient):
                 "log_level": "INFO",
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
-                "check_library_interval_minutes": 15,
+                "check_library_interval_amount": 2,
+                "check_library_interval_unit": "hours",
                 "enabled_jobs": ["check_library", "backup_database"],
             },
         )
         job = scheduler.scheduler.get_job("check_library")
-        assert job.trigger.interval.total_seconds() == 15 * 60
+        assert job.trigger.interval.total_seconds() == 2 * 60 * 60
     finally:
         scheduler.shutdown_scheduler()
     assert response.status_code == 200
-    assert 'name="check_library_interval_minutes" value="15"' in response.text
+    assert 'name="check_library_interval_amount" value="2"' in response.text
+    assert '<option value="hours" selected>' in response.text
 
 
 def test_ui_settings_updates_backup_interval(client: TestClient):
@@ -621,16 +628,17 @@ def test_ui_settings_updates_backup_interval(client: TestClient):
                 "log_level": "INFO",
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
-                "backup_interval_hours": 6,
+                "backup_interval_amount": 90,
+                "backup_interval_unit": "minutes",
                 "enabled_jobs": ["check_library", "backup_database"],
             },
         )
         job = scheduler.scheduler.get_job("backup_database")
-        assert job.trigger.interval.total_seconds() == 6 * 60 * 60
+        assert job.trigger.interval.total_seconds() == 90 * 60
     finally:
         scheduler.shutdown_scheduler()
     assert response.status_code == 200
-    assert 'name="backup_interval_hours" value="6"' in response.text
+    assert 'name="backup_interval_amount" value="90"' in response.text
 
 
 def test_ui_settings_rejects_non_positive_check_library_interval(client: TestClient):
@@ -640,7 +648,20 @@ def test_ui_settings_rejects_non_positive_check_library_interval(client: TestCli
             "log_level": "INFO",
             "scheduler_interval_minutes": 60,
             "asset_dir": "./assets",
-            "check_library_interval_minutes": 0,
+            "check_library_interval_amount": 0,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_ui_settings_rejects_invalid_check_library_interval_unit(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "check_library_interval_unit": "days",
         },
     )
     assert response.status_code == 422
