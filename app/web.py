@@ -51,6 +51,12 @@ free-text JSON array (set_media_formats accepts any string, see
 tests/test_media_items.py), so a custom value is only reachable via the
 JSON API today. Revisit with an actual text-input/tag-entry UI if fixed
 options prove too limiting.
+TODO 63: the Settings page's sidebar-order drag widget (base.html's
+[data-drag-list] script, _settings_form.html's #nav-order-list) is
+desktop mouse only - the native HTML5 Drag and Drop API it's built on
+has no real touch support, so it isn't reorderable from a phone/tablet.
+Revisit with a touch-aware implementation (pointer events, or a small
+library) if that turns out to matter.
 TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
 TODO 51 already lets TV entries exist, but nothing visually distinguishes
 a MediaItem's media_type once someone actually adds one. Distinct from

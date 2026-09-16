@@ -419,8 +419,8 @@
         // user feedback: dragging directly on it risked an accidental
         // reorder from a long/dragged click during normal navigation.
         // Reordering only happens here, deliberately, then takes effect via
-        // Save (POST /ui/settings, TODO 63: desktop mouse only - the native
-        // HTML5 Drag and Drop API used here has no real touch support).
+        // Save (POST /ui/settings). Desktop mouse only for now - see TODO 63
+        // in app/web.py (native HTML5 Drag and Drop has no real touch support).
         //
         // initDragLists is re-run on htmx:afterSwap (not just page load)
         // since Saving replaces #settings-form (and the list inside it) via
