@@ -45,6 +45,21 @@ free-text JSON array (set_media_formats accepts any string, see
 tests/test_media_items.py), so a custom value is only reachable via the
 JSON API today. Revisit with an actual text-input/tag-entry UI if fixed
 options prove too limiting.
+TODO 70: the poster-card (_media_item_card.html) still looks "off" in
+compact grid density (TODO 16) even after the density-scale rework -
+per user (2026-09-17), the deeper issue isn't the scaling math, it's
+that the card leans on a full-width stacked <button> for every action
+(Mark Owned/Owned, Remove, Where to watch?, plus up to 3 more format-
+toggle buttons when owned) - a UI pattern that doesn't have anywhere
+good to go as the card gets smaller, no matter how the numbers are
+tuned. Suggests separating the card into its own more self-contained/
+localized component (clearer internal structure, e.g. a Jinja macro
+with parameters instead of a plain include, possibly less reliant on
+stacking full-width buttons for every action - icons, a menu, etc.) so
+this kind of layout work is easier to iterate on in isolation from the
+rest of the page's CSS. Explicitly not resolved now - current density
+implementation (base.html's --density-scale) stays as-is; this is about
+a future redesign of the card itself, not another density tuning pass.
 TODO 63: the Settings page's sidebar-order drag widget (base.html's
 [data-drag-list] script, _settings_form.html's #nav-order-list) is
 desktop mouse only - the native HTML5 Drag and Drop API it's built on
