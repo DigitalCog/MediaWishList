@@ -14,8 +14,11 @@ interface as the Plex client (TODO 38, done - app/plex.py is the reference
 implementation to mirror), constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
 matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
-exists. Plugs into the existing check_library job (and the on-add check)
-automatically, same as Plex - no separate wiring needed.
+exists. Plugs into the on-add check (app.services.create_media_item)
+automatically, same as Plex - but per user (2026-09-16), does NOT plug
+into the existing shared check_library job the way this note used to
+say: see TODO 69 (app/scheduler.py) for the split into separate
+per-server scheduled tasks this and TODO 41 need to land together.
 TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series - the
 has_item interface (app/library.py) already carries media_type, so this
 is about the actual client implementations looking in the right library

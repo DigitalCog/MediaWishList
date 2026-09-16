@@ -24,6 +24,56 @@ populated a differently-formatted singular guid field instead. Per user
 (2026-09-11): legacy agents aren't really in use anymore, so this may not
 be a real-world concern - flagged here rather than fixed, revisit if it
 ever actually comes up rather than treating it as a real gap to close.
+TODO 64: auto-import a Plex server's existing movie library into the app
+the first time a configured Plex connection succeeds, instead of only
+ever checking already-wishlisted titles against it (today's has_item
+direction) - part of the TODO 3 umbrella. Core rule (per user,
+2026-09-16): every movie Plex reports is considered owned - Plex having
+it *is* the ownership signal, not a hint to go double check some other
+way. Plan, not yet built:
+  - Trigger: needs a persisted "already imported for this server" flag
+    (new Settings column, e.g. plex_import_completed) so it fires once,
+    not on every scheduler cycle or every Settings-page connection check.
+    Likely hooks into app.scheduler's check_library job (or a dedicated
+    one-off job) once that flag is unset and check_connection() succeeds.
+    Reconfiguring PLEX_HOST/TOKEN to point at a different server later
+    does NOT re-trigger this automatically in v1 - a full resync would be
+    a separate, deliberate action (see UX note below), not automatic.
+  - Matching/dedup: for each Plex movie's tmdb_id, look up an existing
+    MediaItem the same way app.services.create_media_item already does
+    (tmdb_id + media_type) - if found, set owned=True/in_library=True on
+    it (upgrades an existing wishlist entry) rather than creating a
+    second row; if not found, create a new MediaItem via the same
+    tmdb.get_movie/_movie_fields_from_tmdb path create_media_item uses,
+    so an imported entry looks identical to a manually-added one (poster,
+    overview, rating) - it's owned=True/in_library=True from creation,
+    not just wishlisted.
+  - PlexClient gap: has_item/_build_movie_index only ever collapse to a
+    *set* of tmdb_ids/title-years - importing needs the actual per-item
+    (tmdb_id, title, year) list, which today's index throws away. Needs
+    either a new method (e.g. list_library_movies()) or a refactor of
+    _build_movie_index to preserve per-item structure.
+  - Items with no TMDB guid at all (TODO 58's legacy-agent gap) can't be
+    matched to a tmdb_id - v1 should skip and log them, not silently drop
+    them without a trace; fuzzy title/year-only matching against TMDB
+    search is unreliable enough not to be worth it here.
+  - Scale/rate limits: a real library can be hundreds of movies, meaning
+    hundreds of tmdb.get_movie calls in one batch - must run as a
+    background/scheduler job (never inline in a request), needs pacing
+    against TMDB's rate limit, and needs per-item error handling so one
+    bad TMDB lookup doesn't abort the whole import (same graceful-
+    degradation approach as the TODO 61 fix).
+  - Movie-only for v1, matching has_item's current scope - TV import is
+    blocked on TODO 52 (Plex/Jellyfin TV matching isn't implemented yet).
+  - Overlaps TODO 57's local-first snapshot direction - if 57 lands
+    first, import should read from that local snapshot instead of
+    scanning Plex live a second time; if this lands first, it can start
+    from a live scan and fold into 57's snapshot table later.
+  - UX open question, not resolved here: should this run fully silently
+    in the background, or prompt/confirm first (e.g. "Found 340 movies in
+    your Plex library - import them?") given it can take a while and adds
+    a lot of entries at once. Needs a user decision before building this,
+    not assumed.
 """
 import logging
 

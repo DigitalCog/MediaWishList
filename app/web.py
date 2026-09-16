@@ -13,6 +13,12 @@ etc.) controlling the padding/sizing of the poster grid used by both the
 Search page and the wishlist.
 TODO 17: replace the sidebar's placeholder emoji + text branding with a
 proper logo.
+TODO 68: add a "Buy Me a Coffee" (or similar) support/donation link -
+natural home is the sidebar alongside the "API Docs" secondary link
+(base.html's nav-link-secondary), though the Settings page is also a
+reasonable spot. Needs an actual link URL (not decided here) and
+probably a small icon, same "no real branding assets yet" gap as
+TODO 17 - worth doing together if both land around the same time.
 TODO 18: add a movie detail view (e.g. a modal or dedicated page) showing
 the synopsis/overview when a card is clicked, for both wishlist and
 search-result items. MediaItem.overview is already fetched/stored from TMDB
@@ -22,8 +28,14 @@ via TMDB's similar/recommendations endpoint.
 TODO 25: Settings page — add a way to enable/disable individual scheduled
 jobs, alongside the check-interval control that already exists there. The
 SQLite backup job (docs/Backups.md) and the Plex check (TODO 38) both
-already run on the shared interval with no way to disable just one;
-Jellyfin (TODO 41) will plug into the same job once it exists, same gap.
+already run on the shared interval with no way to disable just one.
+Simplified by TODO 69 (app/scheduler.py, per user 2026-09-16): once the
+Plex/Jellyfin check splits into two separate per-server jobs instead of
+one shared one, "disable the Plex check" and "disable the Jellyfin
+check" become naturally independent toggles rather than one shared
+job's toggle covering both servers - build the toggle list to enumerate
+whatever jobs actually exist rather than hardcoding today's 3, since
+TODO 45's poster cleanup job is another one coming later.
 TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
 fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
 SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
@@ -57,6 +69,52 @@ desktop mouse only - the native HTML5 Drag and Drop API it's built on
 has no real touch support, so it isn't reorderable from a phone/tablet.
 Revisit with a touch-aware implementation (pointer events, or a small
 library) if that turns out to matter.
+TODO 66: let a wishlist (not-yet-owned) entry also carry a desired
+media_formats selection (e.g. "I specifically want this on Blu-ray"),
+shown as a badge/label on its wishlist card - today the format-toggle
+buttons (TODO 62) only ever render `{% if item.owned %}`. (Naming note:
+the ask was phrased as "media type," but that name is already taken by
+MediaItem.media_type, movie vs TV - this is about media_formats, the
+field TODO 54 added.) Needs:
+  - app.services.set_media_formats currently rejects setting formats on
+    a non-owned item (422 "media_formats can only be set on an owned
+    item") - that check would need to change.
+  - app.services.set_owned(owned=False) currently clears media_formats
+    back to [] whenever an item is unmarked owned - if a format
+    selection is meant to persist as a standing preference regardless of
+    owned status, that clear-on-unmark can't keep firing unconditionally.
+  - _media_item_card.html's format-toggle buttons would need to also
+    render for a wishlisted (not owned) item, presumably the same fixed
+    Blu-ray/DVD/Digital set.
+  - Open question, not resolved here - needs a user decision before
+    building this, since it changes the data model rather than just the
+    UI: is "desired format while wishlisted" and "actual format once
+    owned" the same media_formats value carried straight through (you
+    buy what you wanted, so no separate concept needed), or two distinct
+    fields (a wishlist-time preference vs. a purchase-time record that
+    could legitimately differ)?
+TODO 67: let a Search-page result be added directly as owned, skipping
+the wishlist step entirely - e.g. picking up a DVD in a store, no need
+to Add then separately Mark Owned after. _search_result_item.html's
+"Add" button (hx-post="/ui/media-items") only ever creates a MediaItem
+with owned=False (services.create_media_item's default) today. Needs:
+  - app.schemas.MediaItemCreate gains an `owned: bool = False` field (or
+    a parallel "add as owned" param/endpoint), threaded through to
+    services.create_media_item so the created row starts owned=True
+    directly instead of needing a follow-up PATCH/POST .../owned call.
+  - A second button on the search result card (e.g. "Already Own It")
+    alongside the existing Add button, posting owned=true. Should
+    probably let a format be picked at the same time via the same
+    fixed toggle set as owned cards elsewhere (TODO 62) - tightly
+    related to TODO 66's "desired/actual format" question, likely worth
+    resolving together rather than separately.
+  - in_library detection (library.check_in_library, already run
+    unconditionally inside create_media_item) doesn't need to change -
+    owned and in_library already are, and should stay, independent
+    booleans (see TODO 42).
+  - Conceptually the same "create a MediaItem already owned=True" path
+    TODO 64's Plex auto-import needs too - worth sharing implementation
+    between the two rather than building it twice.
 TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
 TODO 51 already lets TV entries exist, but nothing visually distinguishes
 a MediaItem's media_type once someone actually adds one. Distinct from
