@@ -123,13 +123,17 @@ def test_compact_density_actually_shrinks_poster_grid_columns(page, live_server)
     page.goto(f"{live_server}/wishlist")
     compact_width = _poster_grid_column_width(page)
 
-    # A plain "<" isn't strict enough: even the original buggy version of
+    # A plain "<" isn't strict enough: even an earlier buggy version of
     # this rule (gap/padding tweaks only, no grid-template-columns change)
     # produced a ~15% narrower column as an incidental side effect of the
     # smaller gap (fewer/wider gaps -> auto-fill fits one more column ->
     # the 1fr remainder splits thinner per column) - satisfying "<" without
-    # the fix actually mattering. The real fix (96px vs 140px min-width)
-    # produces a much bigger, clearly-intentional ~35%+ reduction.
+    # the fix actually mattering. --density-scale (base.html) now derives
+    # every poster-card dimension - grid column width, gaps, padding,
+    # button sizing - from one CSS variable via calc(), so a real density
+    # change produces a clearly bigger, proportional reduction across the
+    # whole card. (0.8 here is this test's own tolerance, not read from
+    # --density-scale - they're independent and happen to share a value.)
     assert compact_width <= comfy_width * 0.8, (
         f"compact ({compact_width}px) isn't meaningfully narrower than comfy "
         f"({comfy_width}px) - a small difference here can be an accidental "
