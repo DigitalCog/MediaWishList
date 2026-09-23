@@ -35,6 +35,7 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
         "disabled_jobs",
         "check_library_cron",
         "backup_cron",
+        "maintain_database_cron",
     } <= settings_columns
 
 
@@ -98,6 +99,7 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         "disabled_jobs",
         "check_library_cron",
         "backup_cron",
+        "maintain_database_cron",
     } <= settings_columns
 
     with engine.connect() as conn:
@@ -117,7 +119,7 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         settings_row = conn.execute(
             text(
                 "SELECT log_level, scheduler_interval_minutes, asset_dir, library_group_by, nav_order, "
-                "theme, grid_density, disabled_jobs, check_library_cron, backup_cron "
+                "theme, grid_density, disabled_jobs, check_library_cron, backup_cron, maintain_database_cron "
                 "FROM settings WHERE id = 1"
             )
         ).one()
@@ -133,6 +135,7 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         assert settings_row.disabled_jobs == "[]"
         assert settings_row.check_library_cron == "0 3 * * *"
         assert settings_row.backup_cron == "0 3 * * *"
+        assert settings_row.maintain_database_cron == "0 3 * * *"
 
 
 def test_migrate_is_idempotent_when_run_twice(tmp_path):

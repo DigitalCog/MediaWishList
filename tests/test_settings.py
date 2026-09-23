@@ -368,6 +368,46 @@ def test_update_settings_applies_backup_cron_to_the_live_scheduler(session, tmp_
     assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "5"
 
 
+def test_get_settings_defaults_maintain_database_cron(session):
+    assert services.get_settings(session).maintain_database_cron == "0 3 * * *"
+
+
+def test_update_settings_persists_maintain_database_cron(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        maintain_database_cron="0 4 * * *",
+    )
+
+    assert services.get_settings(session).maintain_database_cron == "0 4 * * *"
+
+
+def test_update_settings_rejects_invalid_maintain_database_cron(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            maintain_database_cron="not a cron expression",
+        )
+
+
+def test_update_settings_applies_maintain_database_cron_to_the_live_scheduler(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        maintain_database_cron="0 6 * * *",
+    )
+
+    job = scheduler.scheduler.get_job("maintain_database")
+    assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "6"
+
+
 def test_resolve_nav_order_appends_missing_ids_at_the_end():
     assert services.resolve_nav_order(["search", "wishlist"]) == ["search", "wishlist", "library", "settings"]
 
