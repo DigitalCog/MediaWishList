@@ -31,9 +31,12 @@ paused entirely from the Settings page).
 
 ## Restoring a backup
 
-There's no built-in restore command yet. To restore manually:
-
 1. Stop the container.
-2. Copy the desired `.bak` file from `/config/backups` over the live
-   database file (`movies.db` by default) in `/config`.
+2. Run `python -m app.restore` with no arguments to list the available
+   `/config/backups` files, then `python -m app.restore <filename>` to
+   restore one (`--yes` skips the confirmation prompt).
 3. Restart the container.
+
+`python -m app.restore` just copies the chosen `.bak` file over the live
+database file - the same manual step as before, just without needing to
+find `/config/backups` and copy the file by hand.
