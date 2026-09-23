@@ -523,9 +523,11 @@ def test_settings_page_shows_scheduled_job_checkboxes(client: TestClient):
     check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
     backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
     maintain_match = re.search(r'<input[^>]*value="maintain_database"[^>]*>', response.text)
+    cleanup_match = re.search(r'<input[^>]*value="cleanup_posters"[^>]*>', response.text)
     assert check_library_match is not None and "checked" in check_library_match.group(0)
     assert backup_match is not None and "checked" in backup_match.group(0)
     assert maintain_match is not None and "checked" in maintain_match.group(0)
+    assert cleanup_match is not None and "checked" in cleanup_match.group(0)
     assert 'value="heartbeat"' not in response.text
 
 
@@ -572,6 +574,7 @@ def test_settings_page_shows_per_job_cron_inputs(client: TestClient):
     assert 'name="check_library_cron" value="0 3 * * *"' in response.text
     assert 'name="backup_cron" value="0 3 * * *"' in response.text
     assert 'name="maintain_database_cron" value="0 3 * * *"' in response.text
+    assert 'name="poster_cleanup_cron" value="0 3 * * *"' in response.text
 
 
 def test_settings_page_shows_every_before_heartbeat_only(client: TestClient):
@@ -698,6 +701,40 @@ def test_ui_settings_rejects_invalid_maintain_database_cron(client: TestClient):
             "scheduler_interval_minutes": 60,
             "asset_dir": "./assets",
             "maintain_database_cron": "99 3 * * *",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_ui_settings_updates_poster_cleanup_cron(client: TestClient):
+    scheduler.start_scheduler(60)
+    try:
+        response = client.post(
+            "/ui/settings",
+            data={
+                "log_level": "INFO",
+                "scheduler_interval_minutes": 60,
+                "asset_dir": "./assets",
+                "poster_cleanup_cron": "0 4 * * *",
+                "enabled_jobs": ["check_library", "backup_database", "maintain_database", "cleanup_posters"],
+            },
+        )
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "4"
+    finally:
+        scheduler.shutdown_scheduler()
+    assert response.status_code == 200
+    assert 'name="poster_cleanup_cron" value="0 4 * * *"' in response.text
+
+
+def test_ui_settings_rejects_invalid_poster_cleanup_cron(client: TestClient):
+    response = client.post(
+        "/ui/settings",
+        data={
+            "log_level": "INFO",
+            "scheduler_interval_minutes": 60,
+            "asset_dir": "./assets",
+            "poster_cleanup_cron": "99 3 * * *",
         },
     )
     assert response.status_code == 422

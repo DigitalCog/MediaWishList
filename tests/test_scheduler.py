@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import create_engine
 
-from app import database, library, scheduler
+from app import database, library, posters, scheduler
 from app.models import MediaItem
 
 
@@ -392,3 +392,110 @@ def test_maintain_database_does_not_log_error_when_integrity_check_passes(caplog
         scheduler._maintain_database(db_engine=_FakeIntegrityEngine("ok"))
 
     assert caplog.text == ""
+
+
+def test_start_scheduler_registers_cleanup_posters_job_on_default_cron():
+    scheduler.start_scheduler(30)
+    try:
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert job is not None
+        assert _cron_field(job.trigger, "hour") == "3"
+        assert _cron_field(job.trigger, "minute") == "0"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_cleanup_posters_uses_custom_cron_when_given():
+    scheduler.start_scheduler(30, poster_cleanup_cron="0 2 * * *")
+    try:
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert _cron_field(job.trigger, "hour") == "2"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_reschedule_cleanup_posters_changes_cron():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.reschedule_cleanup_posters("0 6 * * *")
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert _cron_field(job.trigger, "hour") == "6"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_cleanup_posters_is_toggleable():
+    assert "cleanup_posters" in scheduler.TOGGLEABLE_JOBS
+
+
+def test_start_scheduler_applies_initial_disabled_jobs_to_cleanup_posters():
+    scheduler.start_scheduler(30, disabled_jobs=["cleanup_posters"])
+    try:
+        assert scheduler.scheduler.get_job("cleanup_posters").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+@pytest.fixture
+def _poster_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    return tmp_path
+
+
+def test_cleanup_posters_removes_a_file_not_referenced_by_any_media_item(session, _poster_dir):
+    orphan = _poster_dir / "orphan.jpg"
+    orphan.write_bytes(b"stale-poster-bytes")
+
+    scheduler._cleanup_posters(session=session)
+
+    assert not orphan.exists()
+
+
+def test_cleanup_posters_keeps_a_file_referenced_by_a_media_item(session, _poster_dir):
+    referenced = _poster_dir / "kept.jpg"
+    referenced.write_bytes(b"still-used-bytes")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/kept.jpg"))
+    session.commit()
+
+    scheduler._cleanup_posters(session=session)
+
+    assert referenced.exists()
+    assert referenced.read_bytes() == b"still-used-bytes"
+
+
+def test_cleanup_posters_removes_a_zero_byte_file_even_if_referenced(session, _poster_dir):
+    """Folds in TODO 44's note: ensure_cached never re-validates an
+    already-cached file, so a corrupted/empty write from a partial fetch
+    would otherwise stick around forever - the sweep re-deletes it so it
+    gets re-fetched from TMDB next time it's requested."""
+    corrupted = _poster_dir / "corrupted.jpg"
+    corrupted.write_bytes(b"")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/corrupted.jpg"))
+    session.commit()
+
+    scheduler._cleanup_posters(session=session)
+
+    assert not corrupted.exists()
+
+
+def test_cleanup_posters_is_a_noop_when_nothing_needs_removing(session, _poster_dir, caplog):
+    referenced = _poster_dir / "kept.jpg"
+    referenced.write_bytes(b"still-used-bytes")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/kept.jpg"))
+    session.commit()
+
+    with caplog.at_level(logging.INFO):
+        scheduler._cleanup_posters(session=session)
+
+    assert referenced.exists()
+    assert caplog.text == ""
+
+
+def test_cleanup_posters_logs_how_many_files_it_removed(session, _poster_dir, caplog):
+    (_poster_dir / "orphan1.jpg").write_bytes(b"x")
+    (_poster_dir / "orphan2.jpg").write_bytes(b"x")
+
+    with caplog.at_level(logging.INFO):
+        scheduler._cleanup_posters(session=session)
+
+    assert "2" in caplog.text

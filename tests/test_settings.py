@@ -408,6 +408,46 @@ def test_update_settings_applies_maintain_database_cron_to_the_live_scheduler(se
     assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "6"
 
 
+def test_get_settings_defaults_poster_cleanup_cron(session):
+    assert services.get_settings(session).poster_cleanup_cron == "0 3 * * *"
+
+
+def test_update_settings_persists_poster_cleanup_cron(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        poster_cleanup_cron="0 4 * * *",
+    )
+
+    assert services.get_settings(session).poster_cleanup_cron == "0 4 * * *"
+
+
+def test_update_settings_rejects_invalid_poster_cleanup_cron(session, tmp_path):
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            poster_cleanup_cron="not a cron expression",
+        )
+
+
+def test_update_settings_applies_poster_cleanup_cron_to_the_live_scheduler(session, tmp_path):
+    services.update_settings(
+        session,
+        log_level="INFO",
+        scheduler_interval_minutes=60,
+        asset_dir=str(tmp_path),
+        poster_cleanup_cron="0 7 * * *",
+    )
+
+    job = scheduler.scheduler.get_job("cleanup_posters")
+    assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "7"
+
+
 def test_resolve_nav_order_appends_missing_ids_at_the_end():
     assert services.resolve_nav_order(["search", "wishlist"]) == ["search", "wishlist", "library", "settings"]
 
