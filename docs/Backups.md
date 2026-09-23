@@ -14,6 +14,21 @@ snapshot — acceptable for a "cheap insurance" feature on a self-hosted,
 single-file database, but not a guaranteed-consistent backup strategy for
 a database under heavy concurrent write load.
 
+## Database maintenance
+
+A separate scheduled job (`maintain_database`, its own cron schedule on
+the Settings page, default daily at 3am) runs `PRAGMA integrity_check`
+against the live database — logging an error if it reports a problem,
+without stopping the app — followed by `VACUUM`, which reclaims space
+SQLite's internal free list otherwise accumulates from deletes/updates and
+never returns to the OS on its own. This is distinct from the backup job
+above: it never touches the backup files, and the backup job never touches
+the live database's internal layout.
+
+`VACUUM` briefly locks the whole database, so this job's cron schedule is
+worth keeping infrequent (and, like the other scheduled jobs, can be
+paused entirely from the Settings page).
+
 ## Restoring a backup
 
 There's no built-in restore command yet. To restore manually:

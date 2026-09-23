@@ -146,15 +146,20 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
-JOB_LABELS = {"check_library": "Plex/Jellyfin library check", "backup_database": "Database backup"}
+JOB_LABELS = {
+    "check_library": "Plex/Jellyfin library check",
+    "backup_database": "Database backup",
+    "maintain_database": "Database maintenance (VACUUM)",
+}
 # Per user: checkboxes weren't enough, then a per-job "Every <amount>
 # <unit>" interval still wasn't the ask - each toggleable job gets a full
 # crontab expression instead (app.scheduler.parse_cron/DEFAULT_CRON),
 # rather than sharing scheduler_interval_minutes (heartbeat-only now).
-# Applies to future jobs (TODO 45/71) too, not just these two.
+# Applies to future jobs (TODO 45) too, not just these three.
 JOB_CRON_FIELDS = {
     "check_library": {"field": "check_library_cron"},
     "backup_database": {"field": "backup_cron"},
+    "maintain_database": {"field": "maintain_database_cron"},
 }
 
 
@@ -374,6 +379,7 @@ def ui_update_settings(
     enabled_jobs: list[str] = Form([]),
     check_library_cron: str | None = Form(None),
     backup_cron: str | None = Form(None),
+    maintain_database_cron: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -392,6 +398,9 @@ def ui_update_settings(
         disabled_jobs=disabled_jobs,
         check_library_cron=check_library_cron if check_library_cron is not None else current.check_library_cron,
         backup_cron=backup_cron if backup_cron is not None else current.backup_cron,
+        maintain_database_cron=(
+            maintain_database_cron if maintain_database_cron is not None else current.maintain_database_cron
+        ),
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))
     return HTMLResponse(html)

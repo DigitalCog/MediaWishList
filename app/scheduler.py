@@ -2,23 +2,14 @@
 Background scheduler for periodic jobs: a heartbeat proving the scheduler
 runs on schedule inside the container, check_library, which re-checks each
 wishlisted movie against whatever Plex/Jellyfin clients are configured
-(app.library.get_configured_clients) and updates MediaItem.in_library, and
+(app.library.get_configured_clients) and updates MediaItem.in_library,
 backup_database, a timestamped copy of the SQLite file - cheap insurance
-for a self-hosted single-file database (see docs/Backups.md). Jobs open
-their own
+for a self-hosted single-file database (see docs/Backups.md), and
+maintain_database, a VACUUM + integrity_check pass over that same file
+(see docs/Backups.md). Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
 
-TODO 71: a scheduled database maintenance job - SQLite VACUUM (reclaims
-space left behind by deletes/updates - the free list just grows
-otherwise) and/or PRAGMA integrity_check, distinct from backup_database
-(which only ever copies the file, never touches its internal layout)
-and TODO 45 (poster files, not the DB itself). Not covered by
-docs/Backups.md today. Needs its own cadence decision (VACUUM briefly
-locks the whole DB, so probably a less-frequent cron schedule than
-backup) and should plug into the same per-job cron + enable/disable
-pattern (TODO 25, done) check_library/backup_database already use once
-it exists - a 3rd entry in TOGGLEABLE_JOBS/app.web.JOB_CRON_FIELDS/JOB_LABELS.
 TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
 Similar in shape to _backup_database: list the files under
 posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
@@ -80,11 +71,11 @@ BACKUP_RETENTION = 7
 # worth pausing. Hardcoded, not derived from the scheduler's own job
 # store - remember to add to this list if TODO 45 (poster cleanup job)
 # or TODO 69 (splits check_library into check_plex/check_jellyfin) land.
-TOGGLEABLE_JOBS = ["check_library", "backup_database"]
+TOGGLEABLE_JOBS = ["check_library", "backup_database", "maintain_database"]
 
 # Every toggleable job runs on a full crontab schedule (per user) rather
 # than a fixed interval - default is daily at 3am. Applies to future jobs
-# (TODO 45/71) too, not just these two.
+# (TODO 45) too, not just these three.
 DEFAULT_CRON = "0 3 * * *"
 
 scheduler = BackgroundScheduler()
@@ -140,10 +131,30 @@ def _backup_database(retention: int = BACKUP_RETENTION, *, now: datetime | None 
     return backup_path
 
 
+def _maintain_database(db_engine=None) -> None:
+    """PRAGMA integrity_check (logged, never raised - a corrupt DB should
+    still let the rest of the app run degraded rather than crash a
+    scheduled job) followed by VACUUM, which reclaims space SQLite's free
+    list otherwise accumulates from deletes/updates and never returns to
+    the OS on its own. VACUUM can't run inside a transaction, hence the
+    AUTOCOMMIT execution option - accepts db_engine for testing against a
+    real file-based engine or a fake one, defaulting to the module's own."""
+    db_engine = db_engine or engine
+    with db_engine.connect() as conn:
+        integrity = conn.exec_driver_sql("PRAGMA integrity_check").scalar()
+    if integrity != "ok":
+        logger.error("Database integrity check failed: %s", integrity)
+
+    autocommit_engine = db_engine.execution_options(isolation_level="AUTOCOMMIT")
+    with autocommit_engine.connect() as conn:
+        conn.exec_driver_sql("VACUUM")
+
+
 def start_scheduler(
     interval_minutes: int,
     check_library_cron: str | None = None,
     backup_cron: str | None = None,
+    maintain_database_cron: str | None = None,
     disabled_jobs: list[str] | None = None,
 ) -> None:
     scheduler.add_job(
@@ -162,6 +173,12 @@ def start_scheduler(
         _backup_database,
         trigger=parse_cron(backup_cron or DEFAULT_CRON),
         id="backup_database",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _maintain_database,
+        trigger=parse_cron(maintain_database_cron or DEFAULT_CRON),
+        id="maintain_database",
         replace_existing=True,
     )
     scheduler.start()
@@ -189,6 +206,10 @@ def reschedule_library_check(cron_expr: str) -> None:
 
 def reschedule_backup(cron_expr: str) -> None:
     scheduler.reschedule_job("backup_database", trigger=parse_cron(cron_expr))
+
+
+def reschedule_maintain_database(cron_expr: str) -> None:
+    scheduler.reschedule_job("maintain_database", trigger=parse_cron(cron_expr))
 
 
 def get_next_run_time(job_id: str) -> datetime | None:
