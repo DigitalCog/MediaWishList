@@ -2,11 +2,13 @@
 Tests for app/scheduler.py. Verifies our wiring (job registration, cron
 schedule, start/shutdown) rather than APScheduler's own timing/clock behavior.
 """
+import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import create_engine
 
-from app import database, library, scheduler
+from app import database, library, posters, scheduler
 from app.models import MediaItem
 
 
@@ -279,3 +281,221 @@ def test_backup_database_prunes_to_retention_limit_keeping_newest(tmp_path, monk
     remaining = sorted(backup_dir.glob("movies.db.*.bak"))
     assert len(remaining) == 7
     assert {p.name for p in remaining} == {p.name for p in paths[-7:]}
+
+
+def test_start_scheduler_registers_maintain_database_job_on_default_cron():
+    scheduler.start_scheduler(30)
+    try:
+        job = scheduler.scheduler.get_job("maintain_database")
+        assert job is not None
+        assert _cron_field(job.trigger, "hour") == "3"
+        assert _cron_field(job.trigger, "minute") == "0"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_maintain_database_uses_custom_cron_when_given():
+    scheduler.start_scheduler(30, maintain_database_cron="0 2 * * *")
+    try:
+        job = scheduler.scheduler.get_job("maintain_database")
+        assert _cron_field(job.trigger, "hour") == "2"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_reschedule_maintain_database_changes_cron():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.reschedule_maintain_database("0 6 * * *")
+        job = scheduler.scheduler.get_job("maintain_database")
+        assert _cron_field(job.trigger, "hour") == "6"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_maintain_database_is_toggleable():
+    assert "maintain_database" in scheduler.TOGGLEABLE_JOBS
+
+
+def test_start_scheduler_applies_initial_disabled_jobs_to_maintain_database():
+    scheduler.start_scheduler(30, disabled_jobs=["maintain_database"])
+    try:
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_maintain_database_vacuums_a_real_database_without_error(tmp_path):
+    """Functional smoke test against a real (file-based, not in-memory)
+    SQLite engine - VACUUM requires exclusive access to the actual file,
+    unlike the in-memory `session` fixture used elsewhere in this file."""
+    db_engine = create_engine(f"sqlite:///{tmp_path / 'maint.db'}")
+    with db_engine.connect() as conn:
+        conn.exec_driver_sql("CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT)")
+        conn.exec_driver_sql("INSERT INTO t (val) VALUES ('x')")
+        conn.commit()
+
+    scheduler._maintain_database(db_engine=db_engine)
+
+    with db_engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT val FROM t").scalar() == "x"
+
+
+class _FakeIntegrityResult:
+    def __init__(self, value):
+        self._value = value
+
+    def scalar(self):
+        return self._value
+
+
+class _FakeIntegrityConnection:
+    def __init__(self, integrity_result: str):
+        self._integrity_result = integrity_result
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def exec_driver_sql(self, sql):
+        if "integrity_check" in sql:
+            return _FakeIntegrityResult(self._integrity_result)
+        return _FakeIntegrityResult(None)
+
+
+class _FakeIntegrityEngine:
+    """Stands in for a real Engine so a failed integrity_check can be
+    exercised without needing to construct an actually-corrupted SQLite
+    file on disk."""
+
+    def __init__(self, integrity_result: str):
+        self._integrity_result = integrity_result
+
+    def connect(self):
+        return _FakeIntegrityConnection(self._integrity_result)
+
+    def execution_options(self, **kwargs):
+        return self
+
+
+def test_maintain_database_logs_error_when_integrity_check_fails(caplog):
+    with caplog.at_level(logging.ERROR):
+        scheduler._maintain_database(db_engine=_FakeIntegrityEngine("database disk image is malformed"))
+
+    assert "database disk image is malformed" in caplog.text
+
+
+def test_maintain_database_does_not_log_error_when_integrity_check_passes(caplog):
+    with caplog.at_level(logging.ERROR):
+        scheduler._maintain_database(db_engine=_FakeIntegrityEngine("ok"))
+
+    assert caplog.text == ""
+
+
+def test_start_scheduler_registers_cleanup_posters_job_on_default_cron():
+    scheduler.start_scheduler(30)
+    try:
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert job is not None
+        assert _cron_field(job.trigger, "hour") == "3"
+        assert _cron_field(job.trigger, "minute") == "0"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_cleanup_posters_uses_custom_cron_when_given():
+    scheduler.start_scheduler(30, poster_cleanup_cron="0 2 * * *")
+    try:
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert _cron_field(job.trigger, "hour") == "2"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_reschedule_cleanup_posters_changes_cron():
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.reschedule_cleanup_posters("0 6 * * *")
+        job = scheduler.scheduler.get_job("cleanup_posters")
+        assert _cron_field(job.trigger, "hour") == "6"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_cleanup_posters_is_toggleable():
+    assert "cleanup_posters" in scheduler.TOGGLEABLE_JOBS
+
+
+def test_start_scheduler_applies_initial_disabled_jobs_to_cleanup_posters():
+    scheduler.start_scheduler(30, disabled_jobs=["cleanup_posters"])
+    try:
+        assert scheduler.scheduler.get_job("cleanup_posters").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+@pytest.fixture
+def _poster_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(posters, "POSTER_DIR", tmp_path)
+    return tmp_path
+
+
+def test_cleanup_posters_removes_a_file_not_referenced_by_any_media_item(session, _poster_dir):
+    orphan = _poster_dir / "orphan.jpg"
+    orphan.write_bytes(b"stale-poster-bytes")
+
+    scheduler._cleanup_posters(session=session)
+
+    assert not orphan.exists()
+
+
+def test_cleanup_posters_keeps_a_file_referenced_by_a_media_item(session, _poster_dir):
+    referenced = _poster_dir / "kept.jpg"
+    referenced.write_bytes(b"still-used-bytes")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/kept.jpg"))
+    session.commit()
+
+    scheduler._cleanup_posters(session=session)
+
+    assert referenced.exists()
+    assert referenced.read_bytes() == b"still-used-bytes"
+
+
+def test_cleanup_posters_removes_a_zero_byte_file_even_if_referenced(session, _poster_dir):
+    """app.posters.ensure_cached never re-validates an already-cached
+    file, so a corrupted/empty write from a partial fetch would otherwise
+    stick around forever - the sweep re-deletes it so it gets re-fetched
+    from TMDB next time it's requested."""
+    corrupted = _poster_dir / "corrupted.jpg"
+    corrupted.write_bytes(b"")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/corrupted.jpg"))
+    session.commit()
+
+    scheduler._cleanup_posters(session=session)
+
+    assert not corrupted.exists()
+
+
+def test_cleanup_posters_is_a_noop_when_nothing_needs_removing(session, _poster_dir, caplog):
+    referenced = _poster_dir / "kept.jpg"
+    referenced.write_bytes(b"still-used-bytes")
+    session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/kept.jpg"))
+    session.commit()
+
+    with caplog.at_level(logging.INFO):
+        scheduler._cleanup_posters(session=session)
+
+    assert referenced.exists()
+    assert caplog.text == ""
+
+
+def test_cleanup_posters_logs_how_many_files_it_removed(session, _poster_dir, caplog):
+    (_poster_dir / "orphan1.jpg").write_bytes(b"x")
+    (_poster_dir / "orphan2.jpg").write_bytes(b"x")
+
+    with caplog.at_level(logging.INFO):
+        scheduler._cleanup_posters(session=session)
+
+    assert "2" in caplog.text

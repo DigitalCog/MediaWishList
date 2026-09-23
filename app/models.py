@@ -83,3 +83,5 @@ class Settings(SQLModel, table=True):
     # app.scheduler.parse_cron. Default "0 3 * * *" = daily at 3am.
     check_library_cron: str = "0 3 * * *"
     backup_cron: str = "0 3 * * *"
+    maintain_database_cron: str = "0 3 * * *"
+    poster_cleanup_cron: str = "0 3 * * *"

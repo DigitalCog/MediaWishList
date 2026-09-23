@@ -22,3 +22,14 @@ re-fetched from TMDB on next view, not any real data loss.
 
 `ASSET_DIR` is configurable from the app's Settings page (or pinned via the
 `ASSET_DIR` environment variable, which locks the Settings field).
+
+## Cleanup
+
+A scheduled job (`cleanup_posters`, its own cron schedule on the Settings
+page, default daily at 3am) prunes `POSTER_DIR` of anything no longer
+useful: a cached file no longer referenced by any wishlist entry (nothing
+else ever removes a poster when its entry is deleted), and any
+referenced-but-zero-byte file (a corrupted or partial write from an
+interrupted TMDB fetch, which would otherwise stick around forever since
+the cache is only ever checked for existence, not validity). A removed
+file is simply re-fetched from TMDB the next time it's requested.

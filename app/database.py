@@ -30,12 +30,7 @@ DATABASE_URL = f"sqlite:///{DATA_DIR / DB_FILENAME}"
 # Scheduled backups (app.scheduler._backup_database) land here, under the
 # same persistent volume as the DB itself rather than ASSET_DIR - unlike
 # posters, a backup is exactly the data worth protecting. See
-# docs/Backups.md for the manual restore procedure.
-#
-# TODO 46: no restore *command* exists - restoring means manually stopping
-# the container, copying a .bak file from here over DB_FILENAME, and
-# restarting (documented in docs/Backups.md). A small restore script/CLI
-# command would remove the manual steps.
+# docs/Backups.md for how to restore one (app.restore).
 BACKUP_DIR = DATA_DIR / "backups"
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
