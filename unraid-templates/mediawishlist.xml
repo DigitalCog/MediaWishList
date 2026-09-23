@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>MediaWishList</Name>
-  <Repository>ghcr.io/digitalcog/mediawishlist:latest</Repository>
+  <Repository>ghcr.io/digitalcog/mediawishlist:0</Repository>
   <Registry>https://github.com/DigitalCog/MediaWishList/pkgs/container/mediawishlist</Registry>
   <Network>bridge</Network>
   <MyIP/>
