@@ -1,7 +1,7 @@
 """
 Tests for app/restore.py - the CLI that replaces docs/Backups.md's former
 "stop the container, manually copy a .bak file, restart" procedure.
-Mirrors tests/test_scheduler.py's fake-backup-dir setup for _backup_database.
+Mirrors tests/backend/test_scheduler.py's fake-backup-dir setup for _backup_database.
 """
 from pathlib import Path
 

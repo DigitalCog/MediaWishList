@@ -42,7 +42,7 @@ TODO 62: the format-toggle buttons on an owned card (see
 _media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
 free-text entry - app.models.MediaItem.media_formats itself is still a
 free-text JSON array (set_media_formats accepts any string, see
-tests/test_media_items.py), so a custom value is only reachable via the
+tests/api/test_media_items.py), so a custom value is only reachable via the
 JSON API today. Revisit with an actual text-input/tag-entry UI if fixed
 options prove too limiting.
 TODO 70: the poster-card (_media_item_card.html) still looks "off" in
