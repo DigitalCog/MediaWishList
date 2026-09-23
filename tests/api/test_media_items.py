@@ -28,7 +28,7 @@ def _add_movie(
 ):
     """Creates a movie via the JSON API's tmdb_id path, standing in for
     fixture data in tests that aren't themselves about TMDB response
-    mapping (that's covered by tests/test_tmdb.py)."""
+    mapping (that's covered by tests/api/test_tmdb.py)."""
     monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
     release_date = f"{year}-01-01" if year else ""
     details = {"id": tmdb_id, "title": title, "release_date": release_date, "vote_average": vote_average}

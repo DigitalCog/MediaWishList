@@ -1,7 +1,7 @@
 """
 Tests for app/posters.py's local-first poster caching: check the local
 cache before ever hitting TMDB, and cache the result when a fetch was
-needed. Mirrors tests/test_tmdb.py's FakeResponse/monkeypatch pattern.
+needed. Mirrors tests/api/test_tmdb.py's FakeResponse/monkeypatch pattern.
 """
 import httpx
 import pytest

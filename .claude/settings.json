@@ -2,8 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(python -m playwright install chromium)",
-      "Bash(python -m pytest tests/test_settings.py tests/test_migrations.py -q --ignore=tests/test_e2e_settings.py)",
-      "Bash(python -m pytest -q --ignore=tests/test_e2e_settings.py)"
+      "Bash(python -m pytest tests/backend/test_settings.py tests/backend/test_migrations.py -q --ignore=tests/e2e/test_e2e_settings.py)",
+      "Bash(python -m pytest -q --ignore=tests/e2e/test_e2e_settings.py)"
     ]
   }
 }
