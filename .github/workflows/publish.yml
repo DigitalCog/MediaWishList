@@ -1,16 +1,7 @@
-# TODO 65: proper versioned releases for the Docker image, not just
-# :latest and :<git-sha> on every push to main (see the tags below) - every
-# main-branch commit publishes as :latest today, so there's no way to pin to
-# or roll back to a specific reviewed version. Needs: a versioning scheme
-# (semver, most likely bumped manually via git tags/GitHub Releases rather
-# than fully automated, for a solo repo); this workflow (or a second one)
-# triggered on tag push/release published to additionally push e.g.
-# ghcr.io/digitalcog/mediawishlist:1.2.3 and a rolling :1 / :1.2 tag for
-# users who want to pin loosely; unraid-templates/mediawishlist.xml
-# currently points at :latest - worth deciding whether it should default to
-# the newest tagged release instead once this exists, so an Unraid install
-# isn't always tracking unreviewed main-branch builds. :latest/:<sha> can
-# stay as-is for main-branch/dev use alongside real releases, not replaced.
+# Publishes every main-branch commit as :latest/:<git-sha> for
+# main-branch/dev use - see release.yml for versioned releases
+# (ghcr.io/digitalcog/mediawishlist:X.Y.Z/:X.Y/:X), triggered separately by
+# a git tag push.
 name: Publish Docker image
 
 on:
