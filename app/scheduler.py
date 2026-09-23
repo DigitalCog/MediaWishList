@@ -6,21 +6,12 @@ wishlisted movie against whatever Plex/Jellyfin clients are configured
 backup_database, a timestamped copy of the SQLite file - cheap insurance
 for a self-hosted single-file database (see docs/Backups.md), and
 maintain_database, a VACUUM + integrity_check pass over that same file
-(see docs/Backups.md). Jobs open their own
+(see docs/Backups.md), and cleanup_posters, which prunes app.posters.
+POSTER_DIR of anything no longer referenced by a MediaItem (see
+docs/Posters.md). Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
 
-TODO 45: scheduled poster cleanup job (see TODO 44 in app/posters.py).
-Similar in shape to _backup_database: list the files under
-posters.POSTER_DIR, compare against the current set of MediaItem.poster_path
-values in the DB, and delete any cached file no longer referenced by a
-wishlist entry. While already walking POSTER_DIR for that, cheaply check
-each remaining file's validity too (e.g. non-zero size) and re-delete any
-corrupted/empty cache entry so it gets re-fetched next time - see TODO
-44's note on ensure_cached never re-validating a cached file otherwise.
-Needs its own cadence decision (daily alongside the backup job, or tied
-to scheduler_interval_minutes) and should log what it removes for
-visibility.
 TODO 69: split check_library into two independent scheduled tasks,
 check_plex and check_jellyfin (per user, 2026-09-16 - two scheduled
 tasks on the existing BackgroundScheduler, not two separate scheduler
@@ -54,10 +45,11 @@ from pathlib import Path
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from app import database, library, services
+from app import database, library, posters, services
 from app.database import engine
+from app.models import MediaItem
 
 logger = logging.getLogger(__name__)
 
@@ -65,17 +57,16 @@ logger = logging.getLogger(__name__)
 # reasonable default for a fixed-cadence job the user isn't expected to tune.
 BACKUP_RETENTION = 7
 
-# Job ids a user can pause from the Settings page (TODO 25, done).
-# heartbeat is deliberately excluded - it's a diagnostic proving the
-# scheduler itself is alive, not something with a user-visible effect
-# worth pausing. Hardcoded, not derived from the scheduler's own job
-# store - remember to add to this list if TODO 45 (poster cleanup job)
-# or TODO 69 (splits check_library into check_plex/check_jellyfin) land.
-TOGGLEABLE_JOBS = ["check_library", "backup_database", "maintain_database"]
+# Job ids a user can pause from the Settings page. heartbeat is
+# deliberately excluded - it's a diagnostic proving the scheduler itself
+# is alive, not something with a user-visible effect worth pausing.
+# Hardcoded, not derived from the scheduler's own job store - remember to
+# add to this list if TODO 69 (splits check_library into
+# check_plex/check_jellyfin) lands.
+TOGGLEABLE_JOBS = ["check_library", "backup_database", "maintain_database", "cleanup_posters"]
 
 # Every toggleable job runs on a full crontab schedule (per user) rather
-# than a fixed interval - default is daily at 3am. Applies to future jobs
-# (TODO 45) too, not just these three.
+# than a fixed interval - default is daily at 3am.
 DEFAULT_CRON = "0 3 * * *"
 
 scheduler = BackgroundScheduler()
@@ -150,11 +141,42 @@ def _maintain_database(db_engine=None) -> None:
         conn.exec_driver_sql("VACUUM")
 
 
+def _cleanup_posters(session: Session | None = None) -> None:
+    """Deletes any file under posters.POSTER_DIR no longer referenced by a
+    MediaItem.poster_path - app.services.delete_media_item never cleans up
+    the poster it leaves behind, so this is what keeps that directory from
+    growing unboundedly. Also re-deletes a referenced-but-zero-byte file
+    (a corrupted/partial write from an interrupted TMDB fetch), since
+    app.posters.ensure_cached never re-validates an already-cached file
+    beyond its existence - the empty file would otherwise stick around
+    forever instead of being re-fetched."""
+    owns_session = session is None
+    session = session or Session(engine)
+    try:
+        referenced = {item.poster_path.lstrip("/") for item in session.exec(select(MediaItem)) if item.poster_path}
+    finally:
+        if owns_session:
+            session.close()
+
+    removed = 0
+    for path in posters.POSTER_DIR.rglob("*"):
+        if not path.is_file():
+            continue
+        relative_path = path.relative_to(posters.POSTER_DIR).as_posix()
+        if relative_path not in referenced or path.stat().st_size == 0:
+            path.unlink()
+            removed += 1
+
+    if removed:
+        logger.info("Removed %d orphaned/corrupted poster file(s)", removed)
+
+
 def start_scheduler(
     interval_minutes: int,
     check_library_cron: str | None = None,
     backup_cron: str | None = None,
     maintain_database_cron: str | None = None,
+    poster_cleanup_cron: str | None = None,
     disabled_jobs: list[str] | None = None,
 ) -> None:
     scheduler.add_job(
@@ -179,6 +201,12 @@ def start_scheduler(
         _maintain_database,
         trigger=parse_cron(maintain_database_cron or DEFAULT_CRON),
         id="maintain_database",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _cleanup_posters,
+        trigger=parse_cron(poster_cleanup_cron or DEFAULT_CRON),
+        id="cleanup_posters",
         replace_existing=True,
     )
     scheduler.start()
@@ -210,6 +238,10 @@ def reschedule_backup(cron_expr: str) -> None:
 
 def reschedule_maintain_database(cron_expr: str) -> None:
     scheduler.reschedule_job("maintain_database", trigger=parse_cron(cron_expr))
+
+
+def reschedule_cleanup_posters(cron_expr: str) -> None:
+    scheduler.reschedule_job("cleanup_posters", trigger=parse_cron(cron_expr))
 
 
 def get_next_run_time(job_id: str) -> datetime | None:

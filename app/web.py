@@ -150,16 +150,17 @@ JOB_LABELS = {
     "check_library": "Plex/Jellyfin library check",
     "backup_database": "Database backup",
     "maintain_database": "Database maintenance (VACUUM)",
+    "cleanup_posters": "Poster cache cleanup",
 }
 # Per user: checkboxes weren't enough, then a per-job "Every <amount>
 # <unit>" interval still wasn't the ask - each toggleable job gets a full
 # crontab expression instead (app.scheduler.parse_cron/DEFAULT_CRON),
 # rather than sharing scheduler_interval_minutes (heartbeat-only now).
-# Applies to future jobs (TODO 45) too, not just these three.
 JOB_CRON_FIELDS = {
     "check_library": {"field": "check_library_cron"},
     "backup_database": {"field": "backup_cron"},
     "maintain_database": {"field": "maintain_database_cron"},
+    "cleanup_posters": {"field": "poster_cleanup_cron"},
 }
 
 
@@ -380,6 +381,7 @@ def ui_update_settings(
     check_library_cron: str | None = Form(None),
     backup_cron: str | None = Form(None),
     maintain_database_cron: str | None = Form(None),
+    poster_cleanup_cron: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
@@ -400,6 +402,9 @@ def ui_update_settings(
         backup_cron=backup_cron if backup_cron is not None else current.backup_cron,
         maintain_database_cron=(
             maintain_database_cron if maintain_database_cron is not None else current.maintain_database_cron
+        ),
+        poster_cleanup_cron=(
+            poster_cleanup_cron if poster_cleanup_cron is not None else current.poster_cleanup_cron
         ),
     )
     html = templates.get_template("_settings_form.html").render(**_settings_context(session))

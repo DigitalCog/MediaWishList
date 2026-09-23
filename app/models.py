@@ -84,3 +84,4 @@ class Settings(SQLModel, table=True):
     check_library_cron: str = "0 3 * * *"
     backup_cron: str = "0 3 * * *"
     maintain_database_cron: str = "0 3 * * *"
+    poster_cleanup_cron: str = "0 3 * * *"

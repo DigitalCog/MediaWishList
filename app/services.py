@@ -237,6 +237,7 @@ def update_settings(
     check_library_cron: str = "0 3 * * *",
     backup_cron: str = "0 3 * * *",
     maintain_database_cron: str = "0 3 * * *",
+    poster_cleanup_cron: str = "0 3 * * *",
 ) -> Settings:
     if nav_order is None:
         nav_order = list(DEFAULT_NAV_ORDER)
@@ -274,6 +275,7 @@ def update_settings(
     _validate_cron("check_library_cron", check_library_cron)
     _validate_cron("backup_cron", backup_cron)
     _validate_cron("maintain_database_cron", maintain_database_cron)
+    _validate_cron("poster_cleanup_cron", poster_cleanup_cron)
 
     try:
         posters.set_asset_dir(asset_dir)
@@ -292,6 +294,7 @@ def update_settings(
     settings.check_library_cron = check_library_cron
     settings.backup_cron = backup_cron
     settings.maintain_database_cron = maintain_database_cron
+    settings.poster_cleanup_cron = poster_cleanup_cron
     session.add(settings)
     session.commit()
     session.refresh(settings)
@@ -301,6 +304,7 @@ def update_settings(
     scheduler.reschedule_library_check(check_library_cron)
     scheduler.reschedule_backup(backup_cron)
     scheduler.reschedule_maintain_database(maintain_database_cron)
+    scheduler.reschedule_cleanup_posters(poster_cleanup_cron)
     # Last: reschedule_* above recomputes next_run_time unconditionally,
     # which would silently resume a paused job - set_disabled_jobs must run
     # after them to be the final word on each toggleable job's pause state.

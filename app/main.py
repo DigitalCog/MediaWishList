@@ -82,6 +82,7 @@ async def lifespan(app: FastAPI):
         check_library_cron=settings.check_library_cron,
         backup_cron=settings.backup_cron,
         maintain_database_cron=settings.maintain_database_cron,
+        poster_cleanup_cron=settings.poster_cleanup_cron,
         disabled_jobs=settings.disabled_jobs,
     )
     yield
