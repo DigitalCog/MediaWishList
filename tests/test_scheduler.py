@@ -464,10 +464,10 @@ def test_cleanup_posters_keeps_a_file_referenced_by_a_media_item(session, _poste
 
 
 def test_cleanup_posters_removes_a_zero_byte_file_even_if_referenced(session, _poster_dir):
-    """Folds in TODO 44's note: ensure_cached never re-validates an
-    already-cached file, so a corrupted/empty write from a partial fetch
-    would otherwise stick around forever - the sweep re-deletes it so it
-    gets re-fetched from TMDB next time it's requested."""
+    """app.posters.ensure_cached never re-validates an already-cached
+    file, so a corrupted/empty write from a partial fetch would otherwise
+    stick around forever - the sweep re-deletes it so it gets re-fetched
+    from TMDB next time it's requested."""
     corrupted = _poster_dir / "corrupted.jpg"
     corrupted.write_bytes(b"")
     session.add(MediaItem(title="Dune", tmdb_id=1, poster_path="/corrupted.jpg"))
