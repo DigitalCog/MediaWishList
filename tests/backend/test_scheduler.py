@@ -563,3 +563,58 @@ def test_cleanup_posters_logs_how_many_files_it_removed(session, _poster_dir, ca
         scheduler._cleanup_posters(session=session)
 
     assert "2" in caplog.text
+
+
+def test_job_functions_cover_every_toggleable_job():
+    assert set(scheduler.JOB_FUNCTIONS) == set(scheduler.TOGGLEABLE_JOBS) | {"check_plex"}
+
+
+def test_run_job_now_runs_the_jobs_function(monkeypatch):
+    calls = []
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", lambda: calls.append("ran"))
+
+    scheduler.run_job_now("backup_database")
+
+    assert calls == ["ran"]
+
+
+def test_run_job_now_runs_a_paused_job_without_resuming_it(monkeypatch):
+    """Run now bypasses APScheduler entirely, so disabling a job's schedule
+    doesn't stop a manual run - and a manual run doesn't re-enable it."""
+    calls = []
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", lambda: calls.append("ran"))
+    scheduler.start_scheduler(30, disabled_jobs=["backup_database"])
+    try:
+        scheduler.run_job_now("backup_database")
+        assert calls == ["ran"]
+        assert scheduler.get_next_run_time("backup_database") is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_run_job_now_runs_check_plex_when_plex_configured(monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    calls = []
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "check_plex", lambda: calls.append("ran"))
+
+    scheduler.run_job_now("check_plex")
+
+    assert calls == ["ran"]
+
+
+@pytest.mark.parametrize("job_id", ["heartbeat", "not_a_job", "check_plex"])
+def test_run_job_now_rejects_a_job_that_isnt_configured_and_toggleable(job_id):
+    """check_plex is rejected here because Plex isn't configured in the
+    default test state - same rule as configured_toggleable_jobs()."""
+    with pytest.raises(ValueError):
+        scheduler.run_job_now(job_id)
+
+
+def test_run_job_now_propagates_a_failing_job(monkeypatch):
+    def boom():
+        raise RuntimeError("disk full")
+
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", boom)
+
+    with pytest.raises(RuntimeError, match="disk full"):
+        scheduler.run_job_now("backup_database")

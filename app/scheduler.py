@@ -159,6 +159,28 @@ def _cleanup_posters(session: Session | None = None) -> None:
         logger.info("Removed %d orphaned/corrupted poster file(s)", removed)
 
 
+# Toggleable job id -> the function it runs, for run_job_now.
+JOB_FUNCTIONS = {
+    "check_plex": _check_plex,
+    "backup_database": _backup_database,
+    "maintain_database": _maintain_database,
+    "cleanup_posters": _cleanup_posters,
+}
+
+
+def run_job_now(job_id: str) -> None:
+    """Runs a toggleable job immediately, in the caller's thread (the
+    Settings page's "Run now" button). Calls the job's function directly
+    rather than through APScheduler, so it works whether or not the job is
+    paused, and doesn't shift its next scheduled run. Raises ValueError for
+    anything configured_toggleable_jobs() doesn't list (heartbeat, an
+    unknown id, or check_plex without Plex configured); a failing job's own
+    exception propagates to the caller."""
+    if job_id not in configured_toggleable_jobs():
+        raise ValueError(f"Not a runnable job: {job_id!r}")
+    JOB_FUNCTIONS[job_id]()
+
+
 def start_scheduler(
     interval_minutes: int,
     check_plex_cron: str | None = None,
