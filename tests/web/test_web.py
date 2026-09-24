@@ -4,7 +4,7 @@ Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
 """
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -1346,8 +1346,8 @@ def test_mark_owned_wishlist_refresh_keeps_owned_item_without_filter(client: Tes
 
 
 def test_mark_owned_wishlist_refresh_respects_sort_from_current_url(client: TestClient, session):
-    apple = MediaItem(title="Apple", tmdb_id=1, added_at=datetime(2026, 1, 1))
-    zebra = MediaItem(title="Zebra", tmdb_id=2, added_at=datetime(2026, 1, 2))
+    apple = MediaItem(title="Apple", tmdb_id=1, added_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    zebra = MediaItem(title="Zebra", tmdb_id=2, added_at=datetime(2026, 1, 2, tzinfo=timezone.utc))
     session.add(apple)
     session.add(zebra)
     session.commit()
