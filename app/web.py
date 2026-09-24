@@ -48,11 +48,12 @@ poster cache (app.posters.POSTER_DIR), delete all User rows and
 regenerate the session secret - so everyone is signed out and the next
 visit lands on /setup again - and re-apply scheduler state from the
 fresh defaults without a restart. Take an automatic backup first
-(app.scheduler._backup_database) as a safety net. Open questions for
-the user before building: should existing backups in /config/backups
-survive the reset (the safety net says yes; "fresh install" says no),
-and is a partial reset (e.g. wipe the list but keep accounts/settings)
-wanted as well, or only the full one?
+(app.scheduler._backup_database) as a safety net. Decided with the
+user (2026-09-24): existing backups in /config/backups survive the reset;
+wiping them is its own separate action (same admin-only + strong
+confirmation), never part of the reset itself. Partial resets are wanted
+too (e.g. wipe the list but keep accounts/settings) - which pieces get
+their own checkbox or button is still to be designed.
 TODO 62: the format-toggle buttons on an owned card (see
 _media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
 free-text entry - app.models.MediaItem.media_formats itself is still a
