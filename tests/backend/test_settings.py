@@ -94,6 +94,24 @@ def test_update_settings_persists_and_applies(session, tmp_path):
     assert posters.POSTER_DIR.exists()
 
 
+def test_update_settings_log_level_actually_governs_log_output(session, tmp_path, caplog):
+    """Beyond persisting the value and setting logging.getLogger().level
+    (test_update_settings_persists_and_applies above), confirms the level
+    change really governs what gets logged - a DEBUG message is
+    suppressed while log_level is WARNING, then actually appears once
+    it's lowered to DEBUG. A dedicated logger name keeps this independent
+    of any real module's own logger."""
+    logger = logging.getLogger("test_update_settings_log_level_effect")
+
+    services.update_settings(session, log_level="WARNING", scheduler_interval_minutes=60, asset_dir=str(tmp_path))
+    logger.debug("debug message while log_level is WARNING")
+    assert "debug message while log_level is WARNING" not in caplog.text
+
+    services.update_settings(session, log_level="DEBUG", scheduler_interval_minutes=60, asset_dir=str(tmp_path))
+    logger.debug("debug message while log_level is DEBUG")
+    assert "debug message while log_level is DEBUG" in caplog.text
+
+
 def test_update_settings_rejects_invalid_log_level(session, tmp_path):
     with pytest.raises(Exception):
         services.update_settings(
