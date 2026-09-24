@@ -30,7 +30,7 @@ get_configured_clients() currently reads app.config.PLEX_HOST/PORT/TOKEN
 directly (module-level, env-only, no DB fallback) - making it
 Settings-aware means it needs a Session to resolve the effective value
 the same way get_settings does, which changes its signature. Both current
-callers (app.services.create_media_item, app.scheduler._check_library)
+callers (app.services.create_media_item, app.scheduler._check_plex)
 already have a session in scope, so this looks doable without a bigger
 refactor. Also worth deciding: PLEX_TOKEN is a secret, unlike the other
 currently-editable fields - probably wants a masked/password-style input
@@ -147,7 +147,7 @@ templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
 JOB_LABELS = {
-    "check_library": "Plex/Jellyfin library check",
+    "check_plex": "Plex library check",
     "backup_database": "Database backup",
     "maintain_database": "Database maintenance (VACUUM)",
     "cleanup_posters": "Poster cache cleanup",
@@ -157,7 +157,7 @@ JOB_LABELS = {
 # crontab expression instead (app.scheduler.parse_cron/DEFAULT_CRON),
 # rather than sharing scheduler_interval_minutes (heartbeat-only now).
 JOB_CRON_FIELDS = {
-    "check_library": {"field": "check_library_cron"},
+    "check_plex": {"field": "check_plex_cron"},
     "backup_database": {"field": "backup_cron"},
     "maintain_database": {"field": "maintain_database_cron"},
     "cleanup_posters": {"field": "poster_cleanup_cron"},
@@ -351,10 +351,12 @@ def _settings_context(session: Session) -> dict:
         "log_level_locked": services.LOG_LEVEL is not None,
         "scheduler_interval_locked": services.SCHEDULER_INTERVAL_MINUTES is not None,
         "asset_dir_locked": services.ASSET_DIR is not None,
-        "toggleable_jobs": scheduler.TOGGLEABLE_JOBS,
+        "toggleable_jobs": scheduler.configured_toggleable_jobs(),
         "job_labels": JOB_LABELS,
         "job_cron_fields": JOB_CRON_FIELDS,
-        "job_next_run_iso": {job_id: _job_next_run_iso(job_id) for job_id in scheduler.TOGGLEABLE_JOBS},
+        "job_next_run_iso": {
+            job_id: _job_next_run_iso(job_id) for job_id in scheduler.configured_toggleable_jobs()
+        },
         **_base_context(session),
     }
 
@@ -378,14 +380,14 @@ def ui_update_settings(
     theme: str | None = Form(None),
     grid_density: str | None = Form(None),
     enabled_jobs: list[str] = Form([]),
-    check_library_cron: str | None = Form(None),
+    check_plex_cron: str | None = Form(None),
     backup_cron: str | None = Form(None),
     maintain_database_cron: str | None = Form(None),
     poster_cleanup_cron: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     current = services.get_settings(session)
-    disabled_jobs = [job_id for job_id in scheduler.TOGGLEABLE_JOBS if job_id not in enabled_jobs]
+    disabled_jobs = [job_id for job_id in scheduler.configured_toggleable_jobs() if job_id not in enabled_jobs]
     services.update_settings(
         session,
         log_level=log_level if log_level is not None else current.log_level,
@@ -398,7 +400,7 @@ def ui_update_settings(
         theme=theme if theme is not None else current.theme,
         grid_density=grid_density if grid_density is not None else current.grid_density,
         disabled_jobs=disabled_jobs,
-        check_library_cron=check_library_cron if check_library_cron is not None else current.check_library_cron,
+        check_plex_cron=check_plex_cron if check_plex_cron is not None else current.check_plex_cron,
         backup_cron=backup_cron if backup_cron is not None else current.backup_cron,
         maintain_database_cron=(
             maintain_database_cron if maintain_database_cron is not None else current.maintain_database_cron

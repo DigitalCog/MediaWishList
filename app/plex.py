@@ -10,9 +10,9 @@ locally (e.g. a table of known tmdb_ids/title-years per configured
 server) rather than an
 in-memory/TTL cache on PlexClient. Adding an item checks that local
 snapshot only - no live Plex call, no added latency, works even if Plex is
-briefly unreachable. app.scheduler's existing check_library job (or a
+briefly unreachable. app.scheduler's existing check_plex job (or a
 dedicated refresh job) becomes the only thing that actually calls Plex,
-periodically refreshing the local snapshot; check_library itself would
+periodically refreshing the local snapshot; check_plex itself would
 then also just diff MediaItem rows against the snapshot instead of
 calling has_item per item. Maybe/nice-to-have, not the priority: a
 Plex webhook or other push-based API as a supplementary trigger to refresh
@@ -34,7 +34,7 @@ way. Plan, not yet built:
   - Trigger: needs a persisted "already imported for this server" flag
     (new Settings column, e.g. plex_import_completed) so it fires once,
     not on every scheduler cycle or every Settings-page connection check.
-    Likely hooks into app.scheduler's check_library job (or a dedicated
+    Likely hooks into app.scheduler's check_plex job (or a dedicated
     one-off job) once that flag is unset and check_connection() succeeds.
     Reconfiguring PLEX_HOST/TOKEN to point at a different server later
     does NOT re-trigger this automatically in v1 - a full resync would be
@@ -87,8 +87,8 @@ class PlexClient:
         self._url = url.rstrip("/")
         self._token = token
         # Built lazily on first has_item call and cached for this client's
-        # lifetime (one scheduler cycle - app.library.get_configured_clients
-        # constructs a fresh client every time _check_library runs), so N
+        # lifetime (one scheduler cycle - app.library.get_plex_client
+        # constructs a fresh client every time _check_plex runs), so N
         # wishlist items only cost one Plex library scan, not N.
         self._movie_tmdb_ids: set[int] | None = None
         self._movie_title_years: set[tuple[str, int | None]] | None = None
@@ -125,7 +125,7 @@ class PlexClient:
         items with no TMDB guid. Any failure (network, unexpected response
         shape) is logged and treated as an empty library, rather than
         raising - a Plex hiccup shouldn't crash the whole scheduled
-        check_library job over every other configured client/item."""
+        check_plex job (or the on-add check) over every other item."""
         tmdb_ids: set[int] = set()
         title_years: set[tuple[str, int | None]] = set()
         try:
@@ -155,7 +155,7 @@ class PlexClient:
             # ValueError also catches json.JSONDecodeError from _get's
             # response.json() call - a non-JSON response (old Plex Media
             # Server version, misconfigured reverse proxy, captive-portal
-            # redirect) shouldn't crash the whole check_library cycle any
+            # redirect) shouldn't crash the whole check_plex cycle any
             # more than an httpx.HTTPError should.
             logger.error("Plex library scan failed: %s", exc)
             return set(), set()
