@@ -252,8 +252,8 @@ def test_library_page_hides_empty_sections(client: TestClient, monkeypatch):
     _add_and_own(client, monkeypatch, tmdb_id=693134, media_type="movie")
 
     response = client.get("/library")
-    assert "Movies" in response.text
-    assert "TV" not in response.text
+    assert "<h2>Movies</h2>" in response.text
+    assert "<h2>TV</h2>" not in response.text
 
 
 def test_library_page_excludes_unowned_items(client: TestClient, monkeypatch):
