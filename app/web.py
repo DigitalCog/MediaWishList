@@ -121,12 +121,12 @@ from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
-from app import plex, posters, scheduler, services, tmdb
+from app import auth, plex, posters, scheduler, services, tmdb
 from app.config import PLEX_TOKEN, PLEX_URL
 from app.database import get_session
 from app.schemas import MediaItemCreate
@@ -301,6 +301,82 @@ def _render_library_oob(session: Session) -> str:
 @router.get("/")
 def index():
     return RedirectResponse(url="/wishlist")
+
+
+def _auth_page(request: Request, session: Session, name: str, status_code: int = 200, **context):
+    """setup.html/login.html - full pages without the app sidebar, but
+    still themed like the rest of the app."""
+    return templates.TemplateResponse(
+        request=request, name=name, context={**_base_context(session), **context}, status_code=status_code
+    )
+
+
+@router.get("/setup")
+def setup_page(request: Request, session: Session = Depends(get_session)):
+    """First-run only: creates the admin account. Once any account exists
+    this is closed for good - more users come from an admin later."""
+    if auth.user_count(session) > 0:
+        return RedirectResponse("/login", status_code=303)
+    return _auth_page(request, session, "setup.html")
+
+
+@router.post("/setup")
+def setup_submit(
+    request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
+    password_confirm: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    if auth.user_count(session) > 0:
+        return RedirectResponse("/login", status_code=303)
+    if password != password_confirm:
+        return _auth_page(request, session, "setup.html", 400, error="Passwords don't match.", username=username)
+    try:
+        user = auth.create_user(session, username, password, is_admin=True)
+    except ValueError as exc:
+        return _auth_page(request, session, "setup.html", 400, error=str(exc), username=username)
+    auth.log_in(request, user)
+    return RedirectResponse(auth.DEFAULT_LANDING, status_code=303)
+
+
+@router.get("/login")
+def login_page(request: Request, next_url: str = Query("", alias="next"), session: Session = Depends(get_session)):
+    if auth.user_count(session) == 0:
+        return RedirectResponse("/setup", status_code=303)
+    if auth.current_user(request, session) is not None:
+        return RedirectResponse(auth.safe_next(next_url), status_code=303)
+    return _auth_page(request, session, "login.html", next=next_url)
+
+
+@router.post("/login")
+def login_submit(
+    request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
+    next_url: str = Form("", alias="next"),
+    session: Session = Depends(get_session),
+):
+    ip = request.client.host if request.client else "unknown"
+    context = {"next": next_url, "username": username}
+    if auth.login_limiter.is_blocked(ip):
+        return _auth_page(
+            request, session, "login.html", 429,
+            error="Too many failed sign-in attempts. Try again in a few minutes.", **context,
+        )
+    user = auth.authenticate(session, username, password)
+    if user is None:
+        auth.login_limiter.record_failure(ip)
+        return _auth_page(request, session, "login.html", 401, error="Invalid username or password.", **context)
+    auth.login_limiter.reset(ip)
+    auth.log_in(request, user)
+    return RedirectResponse(auth.safe_next(next_url), status_code=303)
+
+
+@router.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)
 
 
 @router.get("/posters/{poster_path:path}")

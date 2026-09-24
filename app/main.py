@@ -51,39 +51,28 @@ TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
 column plus reordering UI, materially bigger than the dropdown sorts.
-TODO 30: built-in multi-user auth (phase 1 of auth; TODO 76/77 add
-Authentik on top). The wishlist stays a single shared list per instance -
-auth is a login gate in front of it, not multi-tenancy. Decided with the
-user (2026-09-24):
-  - Multiple named accounts, all using the same list. The first account
-    is an admin; only admins manage users, the API key and the Settings
-    page. Everyone else can use the list (Wishlist/Library/Search).
-  - Required from a fresh install: nothing but /health, /login, /setup
-    and static assets is reachable until a first-run /setup screen has
-    created the admin account.
-  - Built-in username/password login always stays available, including
-    once Authentik is configured - a break-glass fallback so an SSO outage
-    can't lock anyone out.
-  Planned as three stacked PRs:
-  - Login core: User model + migration (username, argon2 password hash,
-    is_admin, created_at); a session-signing secret generated once and
-    persisted under /config so logins survive restarts; /setup, /login,
-    /logout; a single gate in front of every route except the exemptions
-    above, which redirects htmx requests via HX-Redirect instead of
-    swapping a login page into a fragment; SameSite=Lax/HttpOnly session
-    cookie (30-day, sliding) plus an Origin check on unsafe methods
-    against CSRF; a simple per-IP login attempt limit; and a
-    `python -m app.reset_password <user>` CLI (same shape as app.restore)
-    so a forgotten password is never a lockout.
+TODO 30: finish built-in multi-user auth - the login itself is done
+(app/auth.py, docs/Authentication.md); what's left are the two remaining
+stacked PRs. Decided with the user (2026-09-24): multiple named accounts,
+all using the same shared list; the first account (created at /setup) is
+an admin, and only admins manage users, the API key and the Settings
+page - everyone else can use Wishlist/Library/Search. The built-in
+password login always stays available, including once Authentik (TODO
+76/77) is configured - a break-glass fallback so an SSO outage can't lock
+anyone out.
   - User management: admins add/remove/promote/demote users on Settings,
     never removing or demoting the last admin; any user can change their
     own password; non-admins can't open Settings. Theme/grid density are
     instance-wide Settings fields today, so they become admin-only too -
-    per-user preferences would be a separate TODO if wanted.
+    per-user preferences would be a separate TODO if wanted. Changing a
+    password should also end that account's other sessions, which today's
+    cookie (user id only) can't do yet.
   - API key: generated on first run, shown/regenerated on Settings
     (admin only), sent as X-Api-Key. The JSON API (/media-items*,
     /tmdb/search - which otherwise spends the instance's TMDB key) and
-    /docs + /openapi.json accept either the key or a logged-in session.
+    /docs, /redoc + /openapi.json accept either the key or a logged-in
+    session - they are FastAPI's own routes, which the login
+    gate doesn't cover, so they're still reachable logged out until then.
 TODO 76: Authentik sign-in via OIDC (depends on TODO 30). When
 OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set, /login shows
 "Sign in with Authentik" above the password form (which stays, per TODO
@@ -125,8 +114,9 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI
 from sqlmodel import Session
+from starlette.middleware.sessions import SessionMiddleware
 
-from app import posters, services, tmdb
+from app import auth, database, posters, services, tmdb
 from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
 from app.models import MediaItem
@@ -156,7 +146,20 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
 
 
-app = FastAPI(title="Media Wishlist", lifespan=lifespan)
+# Every route passes through the login gate (auth.require_user), except
+# the handful in auth.PUBLIC_PATHS it lets straight through.
+app = FastAPI(title="Media Wishlist", lifespan=lifespan, dependencies=[Depends(auth.require_user)])
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=auth.get_or_create_session_secret(database.DATA_DIR),
+    session_cookie=auth.SESSION_COOKIE,
+    max_age=auth.SESSION_MAX_AGE,
+    same_site="lax",
+    # Self-hosted instances are commonly plain http on a LAN; a proxy
+    # terminating TLS in front still gets a working cookie.
+    https_only=False,
+)
+app.add_exception_handler(auth.AuthRedirect, auth.auth_redirect_response)
 app.include_router(web_router)
 
 

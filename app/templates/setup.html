@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block sidebar %}{% endblock %}
+{% block content %}
+<div class="auth-card">
+    <div class="brand">🎬 Media Wishlist</div>
+    <h1>Create admin account</h1>
+    <p class="muted">This is the first account on this instance, and it can manage everything, including other users.</p>
+    {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/setup" class="settings-form">
+        <div class="field">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" value="{{ username or '' }}" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="field">
+            <label for="password_confirm">Confirm password</label>
+            <input type="password" id="password_confirm" name="password_confirm" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button type="submit" class="add-btn">Create account</button>
+    </form>
+</div>
+{% endblock %}
