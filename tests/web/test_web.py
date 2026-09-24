@@ -1249,3 +1249,46 @@ def test_ui_run_job_now_shows_a_failure_instead_of_a_500(client: TestClient, mon
 def test_ui_run_job_now_404s_for_a_job_that_isnt_configured_and_toggleable(client: TestClient, job_id):
     response = client.post(f"/ui/settings/jobs/{job_id}/run")
     assert response.status_code == 404
+
+
+def test_wishlist_shows_tv_badge_on_tv_items_only(client: TestClient, session):
+    session.add(MediaItem(title="Dune: Part Two", tmdb_id=693134, media_type="movie"))
+    session.add(MediaItem(title="Breaking Bad", tmdb_id=1396, media_type="tv"))
+    session.commit()
+
+    response = client.get("/wishlist")
+    assert response.text.count('class="media-type-badge"') == 1
+    breaking_bad_card = re.search(r'<li class="poster-card">(?:(?!</li>).)*Breaking Bad', response.text, re.S)
+    assert breaking_bad_card is not None and 'class="media-type-badge"' in breaking_bad_card.group(0)
+
+
+def test_library_shows_tv_badge_on_owned_tv_items(client: TestClient, session):
+    session.add(MediaItem(title="Breaking Bad", tmdb_id=1396, media_type="tv", owned=True))
+    session.commit()
+
+    response = client.get("/library")
+    assert 'class="media-type-badge"' in response.text
+
+
+def test_search_results_show_tv_badge_on_tv_results_only(client: TestClient, monkeypatch):
+    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
+
+    def multi_fake(url, **kwargs):
+        if "/search/multi" in url:
+            return FakeResponse(
+                200,
+                {
+                    "results": [
+                        {**DUNE_PART_TWO, "media_type": "movie"},
+                        {**BREAKING_BAD, "media_type": "tv"},
+                    ]
+                },
+            )
+        return FakeResponse(200, {})
+
+    monkeypatch.setattr(tmdb.httpx, "get", multi_fake)
+
+    response = client.get("/ui/search", params={"query": "b"})
+    assert response.text.count('class="media-type-badge"') == 1
+    tv_card = re.search(r'<li id="search-result-tv-1396"(?:(?!</li>).)*', response.text, re.S)
+    assert tv_card is not None and 'class="media-type-badge"' in tv_card.group(0)
