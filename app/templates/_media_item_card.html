@@ -7,6 +7,9 @@
     {% if item.in_library %}
     <div class="in-library-badge">In Library</div>
     {% endif %}
+    {% if item.media_type == "tv" %}
+    <div class="media-type-badge">TV</div>
+    {% endif %}
     <div class="info">
         <div class="title">{{ item.title }}</div>
         {% if item.year %}<div class="year">{{ item.year }}</div>{% endif %}
