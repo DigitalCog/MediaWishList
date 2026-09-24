@@ -51,10 +51,55 @@ TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
 column plus reordering UI, materially bigger than the dropdown sorts.
-TODO 30: user accounts / auth integration. The wishlist stays a single
-shared list per instance (not per-user data) — auth is a login gate
-controlling who can view/edit that one shared list, not multi-tenancy.
-Auth provider/method still undecided; placeholder until scoped out.
+TODO 30: built-in multi-user auth (phase 1 of auth; TODO 76/77 add
+Authentik on top). The wishlist stays a single shared list per instance -
+auth is a login gate in front of it, not multi-tenancy. Decided with the
+user (2026-09-24):
+  - Multiple named accounts, all using the same list. The first account
+    is an admin; only admins manage users, the API key and the Settings
+    page. Everyone else can use the list (Wishlist/Library/Search).
+  - Required from a fresh install: nothing but /health, /login, /setup
+    and static assets is reachable until a first-run /setup screen has
+    created the admin account.
+  - Built-in username/password login always stays available, including
+    once Authentik is configured - a break-glass fallback so an SSO outage
+    can't lock anyone out.
+  Planned as three stacked PRs:
+  - Login core: User model + migration (username, argon2 password hash,
+    is_admin, created_at); a session-signing secret generated once and
+    persisted under /config so logins survive restarts; /setup, /login,
+    /logout; a single gate in front of every route except the exemptions
+    above, which redirects htmx requests via HX-Redirect instead of
+    swapping a login page into a fragment; SameSite=Lax/HttpOnly session
+    cookie (30-day, sliding) plus an Origin check on unsafe methods
+    against CSRF; a simple per-IP login attempt limit; and a
+    `python -m app.reset_password <user>` CLI (same shape as app.restore)
+    so a forgotten password is never a lockout.
+  - User management: admins add/remove/promote/demote users on Settings,
+    never removing or demoting the last admin; any user can change their
+    own password; non-admins can't open Settings. Theme/grid density are
+    instance-wide Settings fields today, so they become admin-only too -
+    per-user preferences would be a separate TODO if wanted.
+  - API key: generated on first run, shown/regenerated on Settings
+    (admin only), sent as X-Api-Key. The JSON API (/media-items*,
+    /tmdb/search - which otherwise spends the instance's TMDB key) and
+    /docs + /openapi.json accept either the key or a logged-in session.
+TODO 76: Authentik sign-in via OIDC (depends on TODO 30). When
+OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set, /login shows
+"Sign in with Authentik" above the password form (which stays, per TODO
+30's break-glass rule). Generic OIDC, so Keycloak/Google etc. also work.
+First SSO sign-in auto-creates the app account - Authentik's own app
+bindings decide who gets in. Optional OIDC_ADMIN_GROUP maps an Authentik
+group claim to is_admin; everyone else gets a regular account.
+SSO-created accounts have no password, so they can't use the password
+form unless an admin sets one.
+TODO 77: Authentik forward-auth header mode (depends on TODO 30), for
+setups where Authentik's proxy outpost (via Traefik/NPM/Caddy) already
+authenticates before the app. Trusts X-authentik-username (and groups,
+for the same optional admin-group mapping as TODO 76) ONLY when the
+request's immediate peer is in TRUSTED_PROXIES (IPs/CIDRs) - from any
+other address the header must be ignored, or anyone could forge it.
+Same auto-create-on-first-sign-in rule as TODO 76.
 TODO 72: check for available app updates - compare the running instance's
 version against the latest release (TODO 65's git-tag-driven ghcr.io
 tags/GitHub Releases), surfaced somewhere like a Settings-page indicator
@@ -68,6 +113,12 @@ itself from inside itself, so this is likely "guide the user through the
 manual pull + recreate step" (Docker Compose/Unraid CA update flow)
 rather than a built-in auto-updater - unless a tool like Watchtower is
 adopted instead of building one from scratch.
+TODO 75: pin package versions in requirements.txt/requirements-dev.txt.
+They're unpinned today, so every CI run (and image build) installs
+whatever's newest - sqlmodel 0.0.47 started rejecting naive datetimes on
+timezone-aware fields and broke CI on PR #60 while a local venv on 0.0.42
+still passed. Dependabot (.github/dependabot.yml) is already configured
+for pip, so pinning turns surprise breakage into reviewable update PRs.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
