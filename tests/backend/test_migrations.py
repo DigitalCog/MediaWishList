@@ -48,7 +48,7 @@ def test_migrate_fresh_database_creates_user_table(tmp_path):
 
     inspector = inspect(engine)
     assert "user" in inspector.get_table_names()
-    assert {"id", "username", "password_hash", "is_admin", "created_at"} <= {
+    assert {"id", "username", "password_hash", "is_admin", "created_at", "session_version"} <= {
         c["name"] for c in inspector.get_columns("user")
     }
     username_indexes = [i for i in inspector.get_indexes("user") if i["column_names"] == ["username"]]

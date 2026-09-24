@@ -95,6 +95,24 @@ def client_fixture(session: Session):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(name="member_client")
+def member_client_fixture(session: Session):
+    """Like client, but logged in as a regular (non-admin) user - for
+    checking what admin-only pages and actions refuse."""
+    user = User(username="member", is_admin=False)
+    session.add(user)
+    session.commit()
+
+    def get_session_override():
+        return session
+
+    app.dependency_overrides[get_session] = get_session_override
+    app.dependency_overrides[auth.require_user] = _log_in_as(user)
+    client = TestClient(app)
+    yield client
+    app.dependency_overrides.clear()
+
+
 @pytest.fixture(name="anon_client")
 def anon_client_fixture(session: Session):
     """Same in-memory DB as client, but not logged in and with the real

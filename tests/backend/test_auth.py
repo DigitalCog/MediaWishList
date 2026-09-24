@@ -235,3 +235,93 @@ def test_reset_password_lists_users_when_the_name_is_unknown(cli_engine, capsys)
 def test_reset_password_points_to_setup_when_no_users_exist(cli_engine, capsys):
     assert reset_password.main(["alice"]) == 1
     assert "/setup" in capsys.readouterr().out
+
+
+# --- admin role / user management ---
+
+def test_admin_count(session):
+    auth.create_user(session, "alice", "long enough", is_admin=True)
+    auth.create_user(session, "bob", "long enough")
+    assert auth.admin_count(session) == 1
+
+
+def test_set_admin_promotes_and_demotes(session):
+    auth.create_user(session, "alice", "long enough", is_admin=True)
+    bob = auth.create_user(session, "bob", "long enough")
+
+    auth.set_admin(session, bob, True)
+    assert bob.is_admin
+    auth.set_admin(session, bob, False)
+    assert not bob.is_admin
+
+
+def test_set_admin_refuses_to_demote_the_last_admin(session):
+    alice = auth.create_user(session, "alice", "long enough", is_admin=True)
+    auth.create_user(session, "bob", "long enough")
+
+    with pytest.raises(ValueError):
+        auth.set_admin(session, alice, False)
+    assert alice.is_admin
+
+
+def test_delete_user_removes_another_account(session):
+    alice = auth.create_user(session, "alice", "long enough", is_admin=True)
+    bob = auth.create_user(session, "bob", "long enough")
+
+    auth.delete_user(session, bob, acting_user=alice)
+    assert [u.username for u in session.exec(select(User)).all()] == ["alice"]
+
+
+def test_delete_user_refuses_to_delete_yourself(session):
+    alice = auth.create_user(session, "alice", "long enough", is_admin=True)
+    auth.create_user(session, "bob", "long enough", is_admin=True)
+
+    with pytest.raises(ValueError):
+        auth.delete_user(session, alice, acting_user=alice)
+    assert auth.user_count(session) == 2
+
+
+def test_delete_user_refuses_to_delete_the_last_admin(session):
+    alice = auth.create_user(session, "alice", "long enough", is_admin=True)
+    # Not reachable through the UI (only admins can delete, and they can't
+    # delete themselves), but the rule shouldn't depend on that.
+    bob = auth.create_user(session, "bob", "long enough")
+
+    with pytest.raises(ValueError):
+        auth.delete_user(session, alice, acting_user=bob)
+
+
+# --- passwords end other sessions ---
+
+def test_set_password_bumps_the_session_version(session):
+    alice = auth.create_user(session, "alice", "long enough")
+    before = alice.session_version
+
+    auth.set_password(session, alice, "a new password")
+    assert alice.session_version == before + 1
+
+
+def test_change_own_password_requires_the_current_password(session):
+    alice = auth.create_user(session, "alice", "long enough")
+
+    with pytest.raises(ValueError):
+        auth.change_own_password(session, alice, "wrong current", "a new password")
+    assert auth.verify_password(alice.password_hash, "long enough")
+
+
+def test_change_own_password_sets_the_new_password(session):
+    alice = auth.create_user(session, "alice", "long enough")
+
+    auth.change_own_password(session, alice, "long enough", "a new password")
+    assert auth.verify_password(alice.password_hash, "a new password")
+
+
+def test_reset_password_cli_ends_existing_sessions(cli_engine, monkeypatch):
+    with Session(cli_engine) as session:
+        auth.create_user(session, "alice", "old password")
+    _answer_getpass(monkeypatch, "new password", "new password")
+
+    reset_password.main(["alice"])
+
+    with Session(cli_engine) as session:
+        assert session.exec(select(User)).one().session_version == 1
