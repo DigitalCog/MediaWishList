@@ -25,7 +25,9 @@ unconditionally flipping in_library in either direction: once two
 independent jobs can run against the same item at different times, each
 may only ever *set* in_library=True for items its own server reports
 found - never set it back to False just because its own server doesn't
-have it, since the other server might.
+have it, since the other server might. check_plex today still flips both
+directions (safe only because it's the sole library-check job, a single
+source of truth).
 TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series - the
 has_item interface (app/library.py) already carries media_type, so this
 is about the actual client implementations looking in the right library
