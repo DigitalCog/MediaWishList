@@ -30,6 +30,11 @@ Serves the app at http://localhost:8000 (the Wishlist page, plus Search and
 Settings) and its JSON API (documented at `/docs`), with the SQLite database
 persisted to `./config` and cached poster images to `./assets`.
 
+The first visit asks you to create an admin account. After that, every
+page and the API require signing in. See
+[docs/Authentication.md](docs/Authentication.md), which also covers
+resetting a forgotten password.
+
 The container runs the app as a non-root user (`PUID`/`PGID`, default
 `99`/`100`) and chowns `/config` and `/assets` to it on startup. On a Linux
 host, set `PUID`/`PGID` in `.env` to your own `id -u`/`id -g` so those

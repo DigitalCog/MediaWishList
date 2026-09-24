@@ -11,13 +11,16 @@ import time
 import httpx
 import pytest
 import uvicorn
+from argon2 import PasswordHasher
+from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import database, library, main as main_module, scheduler, web
+from app import auth, database, library, main as main_module, scheduler, web
 from app.database import get_session
 from app.main import app
+from app.models import User
 
 
 @pytest.fixture(autouse=True)
@@ -50,14 +53,58 @@ def session_fixture():
         yield session
 
 
+@pytest.fixture(autouse=True)
+def _fast_auth(monkeypatch):
+    """argon2's default cost is deliberately slow (tens of ms per hash) -
+    fine for a real login, wasteful across a test suite. Also resets the
+    in-memory login rate limiter so failed attempts never leak between
+    tests."""
+    monkeypatch.setattr(auth, "password_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
+    auth.login_limiter.clear()
+
+
+def _log_in_as(user: User):
+    """Stand-in for auth.require_user: every request is authenticated as
+    user, the same way the real gate would after a login."""
+
+    def require_user_override(request: Request) -> User:
+        request.state.user = user
+        return user
+
+    return require_user_override
+
+
 @pytest.fixture(name="client")
 def client_fixture(session: Session):
+    """Logged in as an admin, so tests of the app's own behavior don't all
+    have to log in first - the auth gate itself is tested through
+    anon_client below."""
+    user = User(username="tester", is_admin=True)
+    session.add(user)
+    session.commit()
+
     def get_session_override():
         return session
 
     app.dependency_overrides[get_session] = get_session_override
+    app.dependency_overrides[auth.require_user] = _log_in_as(user)
     # Not used as a context manager, so FastAPI's lifespan (and its call to
     # init_db against the real database) never runs.
+    client = TestClient(app)
+    yield client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture(name="anon_client")
+def anon_client_fixture(session: Session):
+    """Same in-memory DB as client, but not logged in and with the real
+    auth.require_user gate in place - no users exist until a test creates
+    one."""
+
+    def get_session_override():
+        return session
+
+    app.dependency_overrides[get_session] = get_session_override
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
@@ -90,7 +137,11 @@ def live_server(tmp_path, monkeypatch):
     happens to have configured on the machine running the tests - the
     same real-server risk _no_real_library_clients guards against for
     library.get_configured_clients(), just via a different code path
-    (app.web reads PLEX_URL/TOKEN directly, not through that function)."""
+    (app.web reads PLEX_URL/TOKEN directly, not through that function).
+
+    Logged in the same way as client_fixture (auth.require_user
+    overridden), since these browser tests exercise the app's pages, not
+    the login flow."""
     temp_engine = create_engine(
         f"sqlite:///{tmp_path / 'e2e.db'}", connect_args={"check_same_thread": False}
     )
@@ -99,6 +150,7 @@ def live_server(tmp_path, monkeypatch):
     monkeypatch.setattr(scheduler, "engine", temp_engine)
     monkeypatch.setattr(web, "PLEX_URL", None)
     monkeypatch.setattr(web, "PLEX_TOKEN", None)
+    app.dependency_overrides[auth.require_user] = _log_in_as(User(id=1, username="e2e", is_admin=True))
 
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
@@ -121,3 +173,4 @@ def live_server(tmp_path, monkeypatch):
 
     server.should_exit = True
     thread.join(timeout=10)
+    app.dependency_overrides.pop(auth.require_user, None)

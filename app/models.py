@@ -85,3 +85,18 @@ class Settings(SQLModel, table=True):
     backup_cron: str = "0 3 * * *"
     maintain_database_cron: str = "0 3 * * *"
     poster_cleanup_cron: str = "0 3 * * *"
+
+
+class User(SQLModel, table=True):
+    """An account that can log in to this instance's one shared list (TODO
+    30) - users don't own separate data. Usernames are unique
+    case-insensitively; app.auth.create_user enforces that, since the
+    unique index itself is case-sensitive in SQLite."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    username: str = Field(unique=True, index=True)
+    # argon2 hash (app.auth.hash_password). None for an account that can't
+    # use the password form - e.g. one created by SSO sign-in (TODO 76/77).
+    password_hash: str | None = None
+    is_admin: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

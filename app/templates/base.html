@@ -95,6 +95,42 @@
             border-right: 1px solid var(--border);
         }
 
+        .sidebar-user {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            margin-top: 1rem;
+            padding: 1rem 0.75rem 0;
+            border-top: 1px solid var(--border);
+            font-size: 0.85rem;
+            overflow-wrap: anywhere;
+        }
+
+        .sidebar-user button { align-self: flex-start; }
+
+        /* /login and /setup: no sidebar, just a centered card. */
+        .auth-card {
+            max-width: 360px;
+            margin: 10vh auto 0;
+            padding: 2rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+        }
+
+        .auth-card .brand {
+            font-weight: 700;
+            margin-bottom: 1.25rem;
+        }
+
+        .auth-card .settings-form input { max-width: none; }
+
+        .auth-error {
+            margin: 0 0 1rem;
+            color: var(--danger);
+            font-size: 0.9rem;
+        }
+
         .sidebar .brand {
             font-weight: 700;
             font-size: 1.05rem;
@@ -364,6 +400,7 @@
 
         .settings-form select,
         .settings-form input[type="text"],
+        .settings-form input[type="password"],
         .settings-form input[type="number"] {
             max-width: 320px;
             padding: 0.6rem 0.8rem;
@@ -511,6 +548,7 @@
 </head>
 <body{% if grid_density == "compact" %} class="density-compact"{% endif %}>
     <div class="app">
+        {% block sidebar %}
         <nav class="sidebar">
             <div class="brand">🎬 Media Wishlist</div>
             <div id="nav-links">
@@ -519,7 +557,17 @@
                 {% endfor %}
             </div>
             <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
+            {% if request is defined and request.state.user is defined and request.state.user %}
+            <div class="sidebar-user">
+                <span class="muted">Signed in as</span>
+                <strong>{{ request.state.user.username }}</strong>
+                <form method="post" action="/logout">
+                    <button type="submit" class="owned-btn">Log out</button>
+                </form>
+            </div>
+            {% endif %}
         </nav>
+        {% endblock %}
         <div class="main">
             <main>
                 {% block content %}{% endblock %}

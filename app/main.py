@@ -51,10 +51,44 @@ TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
 column plus reordering UI, materially bigger than the dropdown sorts.
-TODO 30: user accounts / auth integration. The wishlist stays a single
-shared list per instance (not per-user data) — auth is a login gate
-controlling who can view/edit that one shared list, not multi-tenancy.
-Auth provider/method still undecided; placeholder until scoped out.
+TODO 30: finish built-in multi-user auth - the login itself is done
+(app/auth.py, docs/Authentication.md); what's left are the two remaining
+stacked PRs. Decided with the user (2026-09-24): multiple named accounts,
+all using the same shared list; the first account (created at /setup) is
+an admin, and only admins manage users, the API key and the Settings
+page - everyone else can use Wishlist/Library/Search. The built-in
+password login always stays available, including once Authentik (TODO
+76/77) is configured - a break-glass fallback so an SSO outage can't lock
+anyone out.
+  - User management: admins add/remove/promote/demote users on Settings,
+    never removing or demoting the last admin; any user can change their
+    own password; non-admins can't open Settings. Theme/grid density are
+    instance-wide Settings fields today, so they become admin-only too -
+    per-user preferences would be a separate TODO if wanted. Changing a
+    password should also end that account's other sessions, which today's
+    cookie (user id only) can't do yet.
+  - API key: generated on first run, shown/regenerated on Settings
+    (admin only), sent as X-Api-Key. The JSON API (/media-items*,
+    /tmdb/search - which otherwise spends the instance's TMDB key) and
+    /docs, /redoc + /openapi.json accept either the key or a logged-in
+    session - they are FastAPI's own routes, which the login
+    gate doesn't cover, so they're still reachable logged out until then.
+TODO 76: Authentik sign-in via OIDC (depends on TODO 30). When
+OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set, /login shows
+"Sign in with Authentik" above the password form (which stays, per TODO
+30's break-glass rule). Generic OIDC, so Keycloak/Google etc. also work.
+First SSO sign-in auto-creates the app account - Authentik's own app
+bindings decide who gets in. Optional OIDC_ADMIN_GROUP maps an Authentik
+group claim to is_admin; everyone else gets a regular account.
+SSO-created accounts have no password, so they can't use the password
+form unless an admin sets one.
+TODO 77: Authentik forward-auth header mode (depends on TODO 30), for
+setups where Authentik's proxy outpost (via Traefik/NPM/Caddy) already
+authenticates before the app. Trusts X-authentik-username (and groups,
+for the same optional admin-group mapping as TODO 76) ONLY when the
+request's immediate peer is in TRUSTED_PROXIES (IPs/CIDRs) - from any
+other address the header must be ignored, or anyone could forge it.
+Same auto-create-on-first-sign-in rule as TODO 76.
 TODO 72: check for available app updates - compare the running instance's
 version against the latest release (TODO 65's git-tag-driven ghcr.io
 tags/GitHub Releases), surfaced somewhere like a Settings-page indicator
@@ -68,14 +102,21 @@ itself from inside itself, so this is likely "guide the user through the
 manual pull + recreate step" (Docker Compose/Unraid CA update flow)
 rather than a built-in auto-updater - unless a tool like Watchtower is
 adopted instead of building one from scratch.
+TODO 75: pin package versions in requirements.txt/requirements-dev.txt.
+They're unpinned today, so every CI run (and image build) installs
+whatever's newest - sqlmodel 0.0.47 started rejecting naive datetimes on
+timezone-aware fields and broke CI on PR #60 while a local venv on 0.0.42
+still passed. Dependabot (.github/dependabot.yml) is already configured
+for pip, so pinning turns surprise breakage into reviewable update PRs.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI
 from sqlmodel import Session
+from starlette.middleware.sessions import SessionMiddleware
 
-from app import posters, services, tmdb
+from app import auth, database, posters, services, tmdb
 from app.database import engine, get_session, init_db
 from app.logging_config import configure_logging, set_log_level
 from app.models import MediaItem
@@ -105,7 +146,20 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
 
 
-app = FastAPI(title="Media Wishlist", lifespan=lifespan)
+# Every route passes through the login gate (auth.require_user), except
+# the handful in auth.PUBLIC_PATHS it lets straight through.
+app = FastAPI(title="Media Wishlist", lifespan=lifespan, dependencies=[Depends(auth.require_user)])
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=auth.get_or_create_session_secret(database.DATA_DIR),
+    session_cookie=auth.SESSION_COOKIE,
+    max_age=auth.SESSION_MAX_AGE,
+    same_site="lax",
+    # Self-hosted instances are commonly plain http on a LAN; a proxy
+    # terminating TLS in front still gets a working cookie.
+    https_only=False,
+)
+app.add_exception_handler(auth.AuthRedirect, auth.auth_redirect_response)
 app.include_router(web_router)
 
 
