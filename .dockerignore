@@ -6,6 +6,7 @@
 !migrations
 !alembic.ini
 !requirements.txt
+!docker-entrypoint.sh
 
 # Local bytecode (possibly from a different Python version) must never be
 # baked into the image via COPY app.
