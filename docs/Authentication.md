@@ -2,8 +2,9 @@
 
 # Authentication
 
-Every page and API route requires signing in. The only exception is
-`/health`, which Docker's healthcheck uses.
+Every page and API route requires signing in, or the API key for the
+JSON API. The only exception is `/health`, which Docker's healthcheck
+uses.
 
 ## First run
 
@@ -40,6 +41,28 @@ demoted or deleted. You also can't delete your own account.
 
 Role changes apply on the user's very next page load. They don't need
 to sign out first.
+
+## API key
+
+Scripts and other apps can use the JSON API with the instance's
+**API key**, sent as an `X-Api-Key` header:
+
+```
+curl -H "X-Api-Key: <key>" http://<host>:8000/media-items
+```
+
+- **Where to find it:** admins see it in the **API key** section of
+  Settings. It's generated automatically the first time it's needed.
+- **What it unlocks:** the JSON API (`/media-items…`, `/tmdb/search`)
+  and the API docs (`/docs`, `/redoc`, `/openapi.json`). It never
+  unlocks the web pages or their buttons, which always need a signed-in
+  user.
+- **Signed-in users** can also use the JSON API and docs from their
+  browser without the key. That's how **API Docs** in the sidebar
+  works, including Swagger's "Try it out".
+- **Regenerate** replaces the key. Anything still using the old key gets
+  `401 Invalid API key` until it's updated. A wrong key is always
+  rejected, even when a valid browser session is also present.
 
 ## Signing in and out
 

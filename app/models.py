@@ -85,11 +85,15 @@ class Settings(SQLModel, table=True):
     backup_cron: str = "0 3 * * *"
     maintain_database_cron: str = "0 3 * * *"
     poster_cleanup_cron: str = "0 3 * * *"
+    # Sent as X-Api-Key to use the JSON API and API docs without a login
+    # session. Generated on first use (app.auth.get_api_key), shown and
+    # regenerated on the Settings page.
+    api_key: str | None = None
 
 
 class User(SQLModel, table=True):
-    """An account that can log in to this instance's one shared list (TODO
-    30) - users don't own separate data. Usernames are unique
+    """An account that can log in to this instance's one shared list -
+    users don't own separate data. Usernames are unique
     case-insensitively; app.auth.create_user enforces that, since the
     unique index itself is case-sensitive in SQLite."""
 

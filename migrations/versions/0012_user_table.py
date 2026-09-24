@@ -4,7 +4,7 @@ Revision ID: 0012
 Revises: 0011
 Create Date: 2026-09-24
 
-Accounts for the built-in login (TODO 30). A fresh install - or an
+Accounts for the built-in login. A fresh install - or an
 existing one upgrading into this - has no users, so the app sends
 everything to its first-run /setup page until an admin is created.
 """
