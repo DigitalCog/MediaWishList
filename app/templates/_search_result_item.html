@@ -5,6 +5,9 @@
     {% else %}
     <div class="poster-placeholder">{{ title }}</div>
     {% endif %}
+    {% if media_type == "tv" %}
+    <div class="media-type-badge">TV</div>
+    {% endif %}
     <div class="info">
         <div class="title">{{ title }}</div>
         {% if year %}<div class="year">{{ year }}</div>{% endif %}

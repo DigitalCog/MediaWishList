@@ -106,13 +106,6 @@ with owned=False (services.create_media_item's default) today. Needs:
   - Conceptually the same "create a MediaItem already owned=True" path
     TODO 64's Plex auto-import needs too - worth sharing implementation
     between the two rather than building it twice.
-TODO 55: a movie-vs-TV badge/label on cards (Wishlist, Search, Library) -
-TODO 51 already lets TV entries exist, but nothing visually distinguishes
-a MediaItem's media_type once someone actually adds one. Distinct from
-the owned/in_library
-status badges (_media_items.html - in_library's badge landed; owned
-already had the Mark Owned/Owned button), though this could share
-implementation effort with a future pass over those.
 TODO 56: the Search page's Movies/TV/All dropdown (TODO 51) doesn't push
 its selection into the browser's URL/history when changed via htmx -
 only a direct /search?media_type= link or reload reflects it, matching
