@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -169,6 +171,21 @@ def test_list_media_items_returns_newest_first(client: TestClient, monkeypatch):
 
     titles = [item["title"] for item in client.get("/media-items").json()]
     assert titles == ["Second", "First"]
+
+
+@pytest.mark.parametrize("list_fn", [services.list_media_items, services.list_owned_media_items])
+def test_list_media_items_breaks_added_at_ties_by_insertion_order(session, list_fn):
+    """Two quick adds can share an added_at timestamp (Windows' clock is
+    coarse enough for that), which made newest-first ordering, and
+    test_list_media_items_returns_newest_first, nondeterministic. The later
+    insert (higher id) counts as newer."""
+    same_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    session.add(MediaItem(title="First", tmdb_id=1, owned=True, added_at=same_time))
+    session.commit()
+    session.add(MediaItem(title="Second", tmdb_id=2, owned=True, added_at=same_time))
+    session.commit()
+
+    assert [m.title for m in list_fn(session)] == ["Second", "First"]
 
 
 def test_list_media_items_sort_by_title(client: TestClient, session, monkeypatch):
