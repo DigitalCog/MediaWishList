@@ -1,5 +1,5 @@
 """
-CLI to set a new password for an existing account (TODO 30) - the way back
+CLI to set a new password for an existing account - the way back
 in after a forgotten password, since the built-in login has no email-based
 reset. Inside the container:
 

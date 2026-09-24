@@ -39,8 +39,8 @@ text inputs the other Settings fields use. Plex-configuration-adjacent to
 the Settings page's connection status indicator, but distinct: this is
 about editing the config, not showing its live status.
 TODO 78: a "Factory reset" action on the Settings page that puts the
-instance back to a fresh install. Admin-only once TODO 30's admin role
-lands, and behind a strong confirmation (e.g. typing the instance name
+instance back to a fresh install. Admin-only (auth.require_admin), and
+behind a strong confirmation (e.g. typing the instance name
 or "RESET", not a single click) since it's irreversible from the UI.
 Likely scope: delete every MediaItem, reset the Settings row to its
 defaults (env-locked fields stay env-driven, as always), clear the
@@ -150,7 +150,8 @@ from app.schemas import MediaItemCreate
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# HTML pages and htmx fragment routes aren't an API - kept out of /docs.
+router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
@@ -480,8 +481,22 @@ def settings_page(
     return templates.TemplateResponse(
         request=request,
         name="settings.html",
-        context={"active": "settings", **_settings_context(session), **_users_context(session, user)},
+        context={
+            "active": "settings",
+            **_settings_context(session),
+            **_users_context(session, user),
+            "api_key": auth.get_api_key(session),
+        },
     )
+
+
+@router.post("/ui/settings/api-key", dependencies=[Depends(auth.require_admin)])
+def ui_regenerate_api_key(session: Session = Depends(get_session)):
+    html = templates.get_template("_api_key_section.html").render(
+        api_key=auth.regenerate_api_key(session),
+        api_key_message="New key generated - update anything that used the old one.",
+    )
+    return HTMLResponse(html)
 
 
 def _users_context(session: Session, current_user: User, error: str | None = None, message: str | None = None):

@@ -1,0 +1,11 @@
+<section id="api-key-section" class="settings-section" hx-target="#api-key-section" hx-swap="outerHTML">
+    <h2>API key</h2>
+    <p class="muted">For scripts and other apps: send it as an <code>X-Api-Key</code> header to use the JSON API (see API Docs). It doesn't sign anyone in to these pages.</p>
+    {% if api_key_message %}<p class="muted" role="status">{{ api_key_message }}</p>{% endif %}
+    <div class="api-key-row">
+        <input type="text" id="api-key" class="api-key-input" value="{{ api_key }}" readonly aria-label="API key" onfocus="this.select()">
+        <button type="button" class="owned-btn"
+                hx-post="/ui/settings/api-key"
+                hx-confirm="Regenerate the API key? Anything using the current key will stop working until it's updated.">Regenerate</button>
+    </div>
+</section>

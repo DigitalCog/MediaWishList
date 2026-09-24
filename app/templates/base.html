@@ -173,6 +173,25 @@
 
         .add-user-form button { align-self: flex-start; }
 
+        .api-key-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .api-key-input {
+            flex: 1 1 18rem;
+            max-width: 28rem;
+            padding: 0.5rem 0.7rem;
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.85rem;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
         /* /login and /setup: no sidebar, just a centered card. */
         .auth-card {
             max-width: 360px;

@@ -51,27 +51,19 @@ TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
 column plus reordering UI, materially bigger than the dropdown sorts.
-TODO 30: finish built-in multi-user auth with its last stacked PR, the
-API key - accounts, the admin role and user management are done
-(app/auth.py, docs/Authentication.md). Generated on first run,
-shown/regenerated on Settings (admin only), sent as X-Api-Key. The JSON
-API (/media-items*, /tmdb/search - which otherwise spends the instance's
-TMDB key) and /docs, /redoc + /openapi.json accept either the key or a
-logged-in session - the docs routes are FastAPI's own, which the login
-gate doesn't cover, so they're still reachable logged out until then.
-Built-in password login always stays available, including once Authentik
-(TODO 76/77) is configured - a break-glass fallback so an SSO outage
-can't lock anyone out.
-TODO 76: Authentik sign-in via OIDC (depends on TODO 30). When
-OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set, /login shows
-"Sign in with Authentik" above the password form (which stays, per TODO
-30's break-glass rule). Generic OIDC, so Keycloak/Google etc. also work.
+TODO 76: Authentik sign-in via OIDC, on top of the built-in login
+(app/auth.py). When OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set,
+/login shows "Sign in with Authentik" above the password form. The
+password form always stays (decided with the user, 2026-09-24) - a
+break-glass fallback so an SSO outage can't lock anyone out. Generic
+OIDC, so Keycloak/Google etc. also work.
 First SSO sign-in auto-creates the app account - Authentik's own app
 bindings decide who gets in. Optional OIDC_ADMIN_GROUP maps an Authentik
 group claim to is_admin; everyone else gets a regular account.
 SSO-created accounts have no password, so they can't use the password
 form unless an admin sets one.
-TODO 77: Authentik forward-auth header mode (depends on TODO 30), for
+TODO 77: Authentik forward-auth header mode, on top of the built-in
+login (app/auth.py), for
 setups where Authentik's proxy outpost (via Traefik/NPM/Caddy) already
 authenticates before the app. Trusts X-authentik-username (and groups,
 for the same optional admin-group mapping as TODO 76) ONLY when the
@@ -102,6 +94,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from sqlmodel import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -136,8 +129,17 @@ async def lifespan(app: FastAPI):
 
 
 # Every route passes through the login gate (auth.require_user), except
-# the handful in auth.PUBLIC_PATHS it lets straight through.
-app = FastAPI(title="Media Wishlist", lifespan=lifespan, dependencies=[Depends(auth.require_user)])
+# the handful in auth.PUBLIC_PATHS it lets straight through. FastAPI's
+# built-in docs routes would bypass it, so they're off here and re-added
+# below as ordinary (gated) routes.
+app = FastAPI(
+    title="Media Wishlist",
+    lifespan=lifespan,
+    dependencies=[Depends(auth.require_user)],
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 app.add_middleware(
     SessionMiddleware,
     secret_key=auth.get_or_create_session_secret(database.DATA_DIR),
@@ -150,6 +152,21 @@ app.add_middleware(
 )
 app.add_exception_handler(auth.AuthRedirect, auth.auth_redirect_response)
 app.include_router(web_router)
+
+
+@app.get("/openapi.json", include_in_schema=False)
+def openapi_schema():
+    return app.openapi()
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs():
+    return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - API docs")
+
+
+@app.get("/redoc", include_in_schema=False)
+def redoc_docs():
+    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - API docs")
 
 
 @app.get("/health")

@@ -1,5 +1,5 @@
 """
-Built-in login (TODO 30): password hashing, user accounts, the gate every
+Built-in login: password hashing, user accounts, the gate every
 request passes through (require_user, installed app-wide in app.main),
 cross-site request protection, the login rate limiter and the persisted
 session-signing secret. The /setup, /login and /logout pages themselves
@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app import services
 from app.database import get_session
 from app.models import User
 
@@ -42,6 +43,12 @@ SESSION_SECRET_FILENAME = "session_secret"
 # work even for a session whose user no longer exists.
 PUBLIC_PATHS = frozenset({"/health", "/login", "/setup", "/logout"})
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# The API key (X-Api-Key) only ever unlocks the JSON API and its docs -
+# never an HTML page or a /ui action, which always need a login session.
+API_KEY_HEADER = "X-Api-Key"
+API_KEY_PATH_PREFIXES = ("/media-items", "/tmdb/")
+API_DOCS_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})
 DEFAULT_LANDING = "/wishlist"
 
 password_hasher = PasswordHasher()
@@ -167,6 +174,28 @@ def safe_next(target: str | None) -> str:
     return target
 
 
+def get_api_key(session: Session) -> str:
+    """The instance's API key, generated (and saved) the first time it's
+    asked for."""
+    settings = services.get_settings(session)
+    if not settings.api_key:
+        return regenerate_api_key(session)
+    return settings.api_key
+
+
+def regenerate_api_key(session: Session) -> str:
+    """Replaces the API key - anything still using the old one gets a 401."""
+    settings = services.get_settings(session)
+    settings.api_key = secrets.token_urlsafe(32)
+    session.add(settings)
+    session.commit()
+    return settings.api_key
+
+
+def accepts_api_key(path: str) -> bool:
+    return path in API_DOCS_PATHS or path.startswith(API_KEY_PATH_PREFIXES)
+
+
 def get_or_create_session_secret(data_dir: Path) -> str:
     """The key that signs session cookies. Generated once and kept in
     DATA_DIR (/config in Docker) so logins survive restarts and image
@@ -265,12 +294,21 @@ def _login_url(request: Request) -> str:
 
 def require_user(request: Request, session: Session = Depends(get_session)) -> User | None:
     """The gate, installed on every route (app.main). Returns the logged-in
-    user (also set as request.state.user for templates), None on a
-    PUBLIC_PATHS route, and otherwise raises AuthRedirect - to /setup
-    while no account exists yet, else to /login."""
+    user (also set as request.state.user for templates); None on a
+    PUBLIC_PATHS route, or a JSON API/docs request authenticated by a
+    valid X-Api-Key; and otherwise raises AuthRedirect - to /setup while
+    no account exists yet, else to /login. A wrong API key is a 401 even
+    if a login session is also present."""
     check_same_origin(request)
-    if request.url.path in PUBLIC_PATHS:
+    path = request.url.path
+    if path in PUBLIC_PATHS:
         return None
+
+    provided_key = request.headers.get(API_KEY_HEADER)
+    if provided_key is not None and accepts_api_key(path):
+        if secrets.compare_digest(provided_key.encode(), get_api_key(session).encode()):
+            return None
+        raise HTTPException(status_code=401, detail="Invalid API key")
 
     user = current_user(request, session)
     if user is not None:

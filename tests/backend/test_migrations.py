@@ -37,6 +37,7 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
         "backup_cron",
         "maintain_database_cron",
         "poster_cleanup_cron",
+        "api_key",
     } <= settings_columns
     assert "check_library_cron" not in settings_columns
 
@@ -117,6 +118,7 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         "backup_cron",
         "maintain_database_cron",
         "poster_cleanup_cron",
+        "api_key",
     } <= settings_columns
     assert "check_library_cron" not in settings_columns
 
