@@ -12,6 +12,14 @@ genuinely can't be observed any other way.
 from playwright.sync_api import expect
 
 
+def _save_settings(page):
+    """Clicks Save and waits for its htmx POST to finish. Navigating away
+    straight after the click would otherwise race the request - the
+    browser cancels it and the setting never gets saved."""
+    with page.expect_response(lambda r: r.url.endswith("/ui/settings") and r.request.method == "POST"):
+        page.click('.settings-form button[type="submit"]')
+
+
 def test_drag_reorder_nav_order_in_settings_persists_to_sidebar(page, live_server):
     page.goto(f"{live_server}/settings")
 
@@ -73,7 +81,7 @@ def test_theme_select_applies_live_before_save(page, live_server):
 def test_theme_selection_persists_after_save_and_reload(page, live_server):
     page.goto(f"{live_server}/settings")
     page.select_option("#theme", "dark")
-    page.click('.settings-form button[type="submit"]')
+    _save_settings(page)
 
     page.goto(f"{live_server}/wishlist")
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -94,7 +102,7 @@ def test_grid_density_select_applies_live_before_save(page, live_server):
 def test_grid_density_selection_persists_after_save_and_reload(page, live_server):
     page.goto(f"{live_server}/settings")
     page.select_option("#grid_density", "compact")
-    page.click('.settings-form button[type="submit"]')
+    _save_settings(page)
 
     page.goto(f"{live_server}/wishlist")
     expect(page.locator("body")).to_have_class("density-compact")
@@ -118,7 +126,7 @@ def test_compact_density_actually_shrinks_poster_grid_columns(page, live_server)
 
     page.goto(f"{live_server}/settings")
     page.select_option("#grid_density", "compact")
-    page.click('.settings-form button[type="submit"]')
+    _save_settings(page)
 
     page.goto(f"{live_server}/wishlist")
     compact_width = _poster_grid_column_width(page)
