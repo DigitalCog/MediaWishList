@@ -46,8 +46,7 @@ def test_check_in_library_passes_tv_media_type_through():
 
 
 def test_get_configured_clients_returns_plex_client_when_both_set(monkeypatch):
-    monkeypatch.setattr(library, "PLEX_URL", "http://plex.local:32400")
-    monkeypatch.setattr(library, "PLEX_TOKEN", "token")
+    library.configure_plex("http://plex.local:32400", "token")
 
     clients = get_configured_clients()
     assert len(clients) == 1
@@ -55,21 +54,18 @@ def test_get_configured_clients_returns_plex_client_when_both_set(monkeypatch):
 
 
 def test_get_configured_clients_empty_when_plex_url_missing(monkeypatch):
-    monkeypatch.setattr(library, "PLEX_URL", None)
-    monkeypatch.setattr(library, "PLEX_TOKEN", "token")
+    library.configure_plex(None, "token")
 
     assert get_configured_clients() == []
 
 
 def test_get_configured_clients_empty_when_plex_token_missing(monkeypatch):
-    monkeypatch.setattr(library, "PLEX_URL", "http://plex.local:32400")
-    monkeypatch.setattr(library, "PLEX_TOKEN", None)
+    library.configure_plex("http://plex.local:32400", None)
 
     assert get_configured_clients() == []
 
 
 def test_get_configured_clients_empty_when_neither_set(monkeypatch):
-    monkeypatch.setattr(library, "PLEX_URL", None)
-    monkeypatch.setattr(library, "PLEX_TOKEN", None)
+    library.configure_plex(None, None)
 
     assert get_configured_clients() == []

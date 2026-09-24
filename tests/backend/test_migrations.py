@@ -38,6 +38,9 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
         "maintain_database_cron",
         "poster_cleanup_cron",
         "api_key",
+        "plex_host",
+        "plex_port",
+        "plex_token",
     } <= settings_columns
     assert "check_library_cron" not in settings_columns
 
@@ -119,6 +122,9 @@ def test_migrate_legacy_database_missing_columns_gets_upgraded(tmp_path):
         "maintain_database_cron",
         "poster_cleanup_cron",
         "api_key",
+        "plex_host",
+        "plex_port",
+        "plex_token",
     } <= settings_columns
     assert "check_library_cron" not in settings_columns
 

@@ -192,8 +192,7 @@ def test_settings_page_lazy_loads_plex_status(client: TestClient):
 
 
 def test_plex_status_not_configured_when_unset(client: TestClient, monkeypatch):
-    monkeypatch.setattr(web, "PLEX_URL", None)
-    monkeypatch.setattr(web, "PLEX_TOKEN", None)
+    library.configure_plex(None, None)
 
     response = client.get("/ui/settings/plex-status")
     assert response.status_code == 200
@@ -201,8 +200,7 @@ def test_plex_status_not_configured_when_unset(client: TestClient, monkeypatch):
 
 
 def test_plex_status_connected_when_configured_and_reachable(client: TestClient, monkeypatch):
-    monkeypatch.setattr(web, "PLEX_URL", "http://plex.local:32400")
-    monkeypatch.setattr(web, "PLEX_TOKEN", "token")
+    library.configure_plex("http://plex.local:32400", "token")
     monkeypatch.setattr(plex.PlexClient, "check_connection", lambda self: True)
 
     response = client.get("/ui/settings/plex-status")
@@ -211,8 +209,7 @@ def test_plex_status_connected_when_configured_and_reachable(client: TestClient,
 
 
 def test_plex_status_error_when_configured_but_unreachable(client: TestClient, monkeypatch):
-    monkeypatch.setattr(web, "PLEX_URL", "http://plex.local:32400")
-    monkeypatch.setattr(web, "PLEX_TOKEN", "token")
+    library.configure_plex("http://plex.local:32400", "token")
     monkeypatch.setattr(plex.PlexClient, "check_connection", lambda self: False)
 
     response = client.get("/ui/settings/plex-status")
@@ -363,8 +360,10 @@ def test_settings_page_groups_fields_into_plex_system_ui_sections(client: TestCl
     ui_pos = response.text.index("<h2>UI</h2>")
     assert plex_pos < system_pos < ui_pos
 
-    # Plex: just the status indicator, nothing else.
+    # Plex: the status indicator and the connection fields.
     assert plex_pos < response.text.index('id="plex-status"') < system_pos
+    for field in ["plex_host", "plex_port", "plex_token"]:
+        assert plex_pos < response.text.index(f'name="{field}"') < system_pos
 
     # System: log level, scheduler interval, poster cache dir.
     for field in ["log_level", "scheduler_interval_minutes", "asset_dir"]:
