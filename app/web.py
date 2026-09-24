@@ -18,26 +18,6 @@ search-result items. MediaItem.overview is already fetched/stored from TMDB
 but never displayed anywhere in the UI.
 TODO 22: extend the detail view (TODO 18) with a "similar movies" section,
 via TMDB's similar/recommendations endpoint.
-TODO 60: expose PLEX_HOST/PLEX_PORT/PLEX_TOKEN as editable Settings-page
-fields (per user, 2026-09-11), mirroring the existing LOG_LEVEL/
-SCHEDULER_INTERVAL_MINUTES/ASSET_DIR pattern - editable via Settings when
-unset, but an explicitly-set env var always wins and locks the field
-read-only (see app.services.get_settings). Needs: three new Settings
-model columns + a migration; app.services.get_settings/update_settings
-extended the same way as the existing locked fields; a Settings-page form
-section. Architecture wrinkle worth flagging: app.library.
-get_configured_clients() currently reads app.config.PLEX_HOST/PORT/TOKEN
-directly (module-level, env-only, no DB fallback) - making it
-Settings-aware means it needs a Session to resolve the effective value
-the same way get_settings does, which changes its signature. Both current
-callers (app.services.create_media_item, app.scheduler._check_plex)
-already have a session in scope, so this looks doable without a bigger
-refactor. Also worth deciding: PLEX_TOKEN is a secret, unlike the other
-currently-editable fields - probably wants a masked/password-style input
-that doesn't echo the stored value back in full, rather than the plain
-text inputs the other Settings fields use. Plex-configuration-adjacent to
-the Settings page's connection status indicator, but distinct: this is
-about editing the config, not showing its live status.
 TODO 78: a "Factory reset" action on the Settings page that puts the
 instance back to a fresh install. Admin-only (auth.require_admin), and
 behind a strong confirmation (e.g. typing the instance name
@@ -142,8 +122,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
-from app import auth, plex, posters, scheduler, services, tmdb
-from app.config import PLEX_TOKEN, PLEX_URL
+from app import auth, library, posters, scheduler, services, tmdb
 from app.database import get_session
 from app.models import User
 from app.schemas import MediaItemCreate
@@ -486,6 +465,7 @@ def settings_page(
             **_settings_context(session),
             **_users_context(session, user),
             "api_key": auth.get_api_key(session),
+            "plex": services.get_plex_config(session),
         },
     )
 
@@ -670,14 +650,39 @@ def ui_update_settings(
 def ui_plex_status():
     """Lazily loaded by the Settings page (hx-trigger="load") rather than
     computed while rendering /settings itself, so a slow/unreachable Plex
-    host can't block the whole page (TODO 59)."""
-    if not PLEX_URL or not PLEX_TOKEN:
+    host can't block the whole page. Follows the saved Plex settings live."""
+    client = library.get_plex_client()
+    if client is None:
         status = "not_configured"
-    elif plex.PlexClient(PLEX_URL, PLEX_TOKEN).check_connection():
+    elif client.check_connection():
         status = "connected"
     else:
         status = "error"
     html = templates.get_template("_plex_status.html").render(status=status)
+    return HTMLResponse(html)
+
+
+@router.post("/ui/settings/plex", dependencies=[Depends(auth.require_admin)])
+def ui_update_plex_settings(
+    plex_host: str = Form(""),
+    plex_port: str = Form(""),
+    plex_token: str = Form(""),
+    clear_plex_token: bool = Form(False),
+    session: Session = Depends(get_session),
+):
+    """Re-renders the whole Plex section (including a fresh status check).
+    Always a 200, error or not - htmx doesn't swap 4xx responses."""
+    error = message = None
+    try:
+        services.update_plex_settings(
+            session, host=plex_host, port=plex_port, token=plex_token, clear_token=clear_plex_token
+        )
+        message = "Plex settings saved."
+    except ValueError as exc:
+        error = str(exc)
+    html = templates.get_template("_plex_section.html").render(
+        plex=services.get_plex_config(session), plex_error=error, plex_message=message
+    )
     return HTMLResponse(html)
 
 

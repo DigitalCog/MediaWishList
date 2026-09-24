@@ -250,6 +250,24 @@ def reschedule_check_plex(cron_expr: str) -> None:
         scheduler.reschedule_job("check_plex", trigger=parse_cron(cron_expr))
 
 
+def sync_check_plex_job(cron_expr: str, disabled_jobs: list[str]) -> None:
+    """Registers or removes check_plex to match whether Plex is configured
+    right now - for when the Plex settings change at runtime (start_scheduler
+    only decides this once, at startup). A newly registered job starts
+    paused if it's in disabled_jobs. No-op while the scheduler isn't
+    running; start_scheduler covers that case."""
+    if not scheduler.running:
+        return
+    job = scheduler.get_job("check_plex")
+    if library.is_plex_configured():
+        if job is None:
+            scheduler.add_job(_check_plex, trigger=parse_cron(cron_expr), id="check_plex", replace_existing=True)
+            if "check_plex" in disabled_jobs:
+                scheduler.pause_job("check_plex")
+    elif job is not None:
+        scheduler.remove_job("check_plex")
+
+
 def reschedule_backup(cron_expr: str) -> None:
     scheduler.reschedule_job("backup_database", trigger=parse_cron(cron_expr))
 

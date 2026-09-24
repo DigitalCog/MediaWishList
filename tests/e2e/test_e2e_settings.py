@@ -17,7 +17,7 @@ def _save_settings(page):
     straight after the click would otherwise race the request - the
     browser cancels it and the setting never gets saved."""
     with page.expect_response(lambda r: r.url.endswith("/ui/settings") and r.request.method == "POST"):
-        page.click('.settings-form button[type="submit"]')
+        page.click('#settings-form button[type="submit"]')
 
 
 def test_drag_reorder_nav_order_in_settings_persists_to_sidebar(page, live_server):
@@ -35,7 +35,7 @@ def test_drag_reorder_nav_order_in_settings_persists_to_sidebar(page, live_serve
     search_item.drag_to(wishlist_item, target_position={"x": 10, "y": 2})
     expect(hidden_input).to_have_value("search,wishlist,library,settings")
 
-    page.click('.settings-form button[type="submit"]')
+    page.click('#settings-form button[type="submit"]')
     # The htmx swap re-renders #settings-form (including a fresh hidden
     # input) from the persisted value - this also confirms the reorder
     # survived the round trip to the DB, not just the in-page drag.

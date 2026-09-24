@@ -22,9 +22,10 @@ The template exposes:
   as root: on startup it chowns the Config and Posters paths to
   `PUID:PGID` and then drops to that user, which also fixes up appdata left
   root-owned by older image versions.
-- `Plex Host` / `Plex Port` / `Plex Token` — optional, enable the Plex
-  library check. Host and port are separate fields (rather than one
-  combined URL) so each is individually documented in the template UI.
+- `Plex Host` / `Plex Port` / `Plex Token` — optional. The simplest
+  setup is to leave them blank and enter the Plex connection on the
+  app's **Settings** page. Anything you fill in here takes precedence and
+  locks that field in Settings. A blank port means Plex's default, 32400.
 
 ## Installing before it's in the public CA feed
 

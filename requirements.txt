@@ -1,11 +1,13 @@
-fastapi
-uvicorn[standard]
-sqlmodel
-httpx
-python-dotenv
-jinja2
-python-multipart
-apscheduler
-alembic
-argon2-cffi
-itsdangerous
+# Direct dependencies, pinned exactly so CI and image builds are
+# repeatable - Dependabot (.github/dependabot.yml) opens a PR per bump.
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+sqlmodel==0.0.47
+httpx==0.28.1
+python-dotenv==1.2.3
+jinja2==3.1.6
+python-multipart==0.0.32
+apscheduler==3.11.3
+alembic==1.20.0
+argon2-cffi==25.1.0
+itsdangerous==2.2.0

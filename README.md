@@ -14,7 +14,8 @@ both by the app locally (via python-dotenv) and by `docker-compose.yml` (via
 Required: `TMDB_API_KEY`. Everything else in `.env.example` is optional -
 `LOG_LEVEL`/`SCHEDULER_INTERVAL_MINUTES`/`ASSET_DIR` are also editable from
 the app's Settings page once it's running (only set them here to pin/lock a
-value); `PLEX_HOST`/`PLEX_PORT`/`PLEX_TOKEN` enable the Plex library check;
+value); the Plex connection is set on the Settings page, or pinned with
+`PLEX_HOST`/`PLEX_PORT`/`PLEX_TOKEN`, which lock those fields;
 `JELLYFIN_URL`/`JELLYFIN_API_KEY` are reserved for the upcoming Jellyfin
 client and don't do anything yet.
 

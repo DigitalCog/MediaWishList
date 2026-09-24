@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import auth, database, library, main as main_module, scheduler, web
+from app import auth, database, library, main as main_module, scheduler, services
 from app.database import get_session
 from app.main import app
 from app.models import User
@@ -29,16 +29,18 @@ def _no_real_library_clients(monkeypatch):
     reachable - .env commonly holds real PLEX_HOST/PLEX_TOKEN for local
     manual testing (see app/plex.py), and library.get_configured_clients()
     reads them directly, so without this every test that adds a wishlist
-    item would otherwise try to hit that real server. Also blanks
-    library.PLEX_URL/PLEX_TOKEN directly so library.is_plex_configured()
-    defaults to False too - a separate module-level binding from
-    get_configured_clients() itself, so needs its own patch (same reason
-    live_server below separately blanks web.PLEX_URL/PLEX_TOKEN). Tests
-    that actually exercise library-check behavior override these
-    themselves via their own monkeypatch.setattr(library, ...)."""
+    item would otherwise try to hit that real server. Also resets the
+    effective Plex config (library.configure_plex) and blanks the
+    PLEX_HOST/PLEX_PORT/PLEX_TOKEN env values services reads, so
+    library.is_plex_configured() defaults to False and nothing applies a
+    real .env's Plex settings. Tests that exercise library-check behavior
+    set these themselves (library.configure_plex, or monkeypatch.setattr on
+    services/library)."""
     monkeypatch.setattr(library, "get_configured_clients", lambda: [])
-    monkeypatch.setattr(library, "PLEX_URL", None)
-    monkeypatch.setattr(library, "PLEX_TOKEN", None)
+    library.configure_plex(None, None)
+    monkeypatch.setattr(services, "PLEX_HOST", None)
+    monkeypatch.setattr(services, "PLEX_PORT", None)
+    monkeypatch.setattr(services, "PLEX_TOKEN", None)
 
 
 @pytest.fixture(name="session")
@@ -148,14 +150,11 @@ def live_server(tmp_path, monkeypatch):
     import time - each needs patching individually; patching database.engine
     alone leaves the other two pointing at the original real engine.
 
-    Also blanks web.PLEX_URL/PLEX_TOKEN: unlike client_fixture's tests, this
-    fixture runs the app's real lifespan and a real browser really loads
-    /settings, whose Plex status indicator (hx-trigger="load") would
-    otherwise fire a live request against whatever real Plex server .env
-    happens to have configured on the machine running the tests - the
-    same real-server risk _no_real_library_clients guards against for
-    library.get_configured_clients(), just via a different code path
-    (app.web reads PLEX_URL/TOKEN directly, not through that function).
+    The app's real lifespan applies the Plex settings on startup - the
+    autouse _no_real_library_clients fixture has already blanked the env
+    values it reads, so the Settings page's Plex status indicator
+    (hx-trigger="load") never fires a live request at whatever real Plex
+    server .env happens to configure on the machine running the tests.
 
     Logged in the same way as client_fixture (auth.require_user
     overridden), since these browser tests exercise the app's pages, not
@@ -166,8 +165,6 @@ def live_server(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "engine", temp_engine)
     monkeypatch.setattr(main_module, "engine", temp_engine)
     monkeypatch.setattr(scheduler, "engine", temp_engine)
-    monkeypatch.setattr(web, "PLEX_URL", None)
-    monkeypatch.setattr(web, "PLEX_TOKEN", None)
     app.dependency_overrides[auth.require_user] = _log_in_as(User(id=1, username="e2e", is_admin=True))
 
     port = _free_port()

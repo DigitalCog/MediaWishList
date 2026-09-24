@@ -7,7 +7,8 @@ confirmed-in-library per entry). TODO 36 (owned/in_library badges) and
 TODO 38 (Plex client) are both done; TODO 41 (Jellyfin) below is what's
 left. The scheduled library check (app/scheduler.py's check_plex job),
 plus the same check run immediately on add (app.services.create_media_item),
-now actually do something once PLEX_HOST/PLEX_PORT/PLEX_TOKEN are set -
+now actually do something once Plex is configured (Settings page, or
+the PLEX_HOST/PLEX_PORT/PLEX_TOKEN env vars) -
 still a no-op only when neither Plex nor Jellyfin is configured.
 TODO 41: Jellyfin client implementing the same app.library.LibraryClient
 interface as the Plex client (TODO 38, done - app/plex.py is the reference
@@ -83,12 +84,6 @@ itself from inside itself, so this is likely "guide the user through the
 manual pull + recreate step" (Docker Compose/Unraid CA update flow)
 rather than a built-in auto-updater - unless a tool like Watchtower is
 adopted instead of building one from scratch.
-TODO 75: pin package versions in requirements.txt/requirements-dev.txt.
-They're unpinned today, so every CI run (and image build) installs
-whatever's newest - sqlmodel 0.0.47 started rejecting naive datetimes on
-timezone-aware fields and broke CI on PR #60 while a local venv on 0.0.42
-still passed. Dependabot (.github/dependabot.yml) is already configured
-for pip, so pinning turns surprise breakage into reviewable update PRs.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -114,6 +109,9 @@ async def lifespan(app: FastAPI):
     init_db()
     with Session(engine) as session:
         settings = services.get_settings(session)
+        # Before start_scheduler, which registers check_plex only if Plex
+        # is configured.
+        services.apply_plex_config(session)
     set_log_level(settings.log_level)
     posters.set_asset_dir(settings.asset_dir)
     start_scheduler(

@@ -1,4 +1,4 @@
 -r requirements.txt
-pytest
-httpx2
-pytest-playwright
+pytest==9.1.1
+httpx2==2.13.1
+pytest-playwright==0.9.0

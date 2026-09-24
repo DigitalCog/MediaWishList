@@ -10,6 +10,7 @@ from app.config import (
     DEFAULT_ASSET_DIR,
     DEFAULT_LOG_LEVEL,
     DEFAULT_NAV_ORDER,
+    DEFAULT_PLEX_PORT,
     DEFAULT_SCHEDULER_INTERVAL_MINUTES,
 )
 
@@ -89,6 +90,13 @@ class Settings(SQLModel, table=True):
     # session. Generated on first use (app.auth.get_api_key), shown and
     # regenerated on the Settings page.
     api_key: str | None = None
+    # Plex connection, editable on Settings - each only used while its
+    # PLEX_HOST/PLEX_PORT/PLEX_TOKEN env var is unset (app.services.
+    # get_plex_config), and an env value is never copied in here. No host
+    # means the Plex library check is off.
+    plex_host: str | None = None
+    plex_port: int = DEFAULT_PLEX_PORT
+    plex_token: str | None = None
 
 
 class User(SQLModel, table=True):
