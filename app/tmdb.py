@@ -52,13 +52,6 @@ def get_movie(tmdb_id: int) -> dict:
     return _get(f"/movie/{tmdb_id}")
 
 
-def get_watch_providers(tmdb_id: int) -> dict:
-    """Fetch where-to-watch info for a single TMDB movie id, US region only
-    (this app has no region setting anywhere yet). Returns a dict with
-    "flatrate"/"rent"/"buy" provider lists, or {} if unavailable in the US."""
-    return _get(f"/movie/{tmdb_id}/watch/providers").get("results", {}).get("US", {})
-
-
 def search_tv(query: str) -> list[dict]:
     """Search TMDB by title, returning raw TMDB TV result objects."""
     return _get("/search/tv", {"query": query}).get("results", [])
@@ -67,12 +60,6 @@ def search_tv(query: str) -> list[dict]:
 def get_tv(tmdb_id: int) -> dict:
     """Fetch full details for a single TMDB TV series id."""
     return _get(f"/tv/{tmdb_id}")
-
-
-def get_tv_watch_providers(tmdb_id: int) -> dict:
-    """Fetch where-to-watch info for a single TMDB TV series id, US region
-    only, mirroring get_watch_providers above."""
-    return _get(f"/tv/{tmdb_id}/watch/providers").get("results", {}).get("US", {})
 
 
 def search_multi(query: str) -> list[dict]:

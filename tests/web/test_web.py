@@ -59,44 +59,6 @@ def fake_tmdb_get(url, **kwargs):
     return FakeResponse(200, DUNE_PART_TWO)
 
 
-def test_wishlist_shows_watch_providers_button(client: TestClient, monkeypatch):
-    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
-    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/media-items", data={"tmdb_id": 693134})
-
-    response = client.get("/wishlist")
-    assert 'hx-get="/ui/media-items/1/watch-providers"' in response.text
-    assert 'hx-swap="outerHTML"' in response.text
-
-
-def test_ui_watch_providers_shows_streaming_services(client: TestClient, monkeypatch):
-    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
-    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/media-items", data={"tmdb_id": 693134})
-
-    monkeypatch.setattr(
-        tmdb.httpx,
-        "get",
-        lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
-    )
-
-    response = client.get("/ui/media-items/1/watch-providers")
-    assert response.status_code == 200
-    assert "Netflix" in response.text
-
-
-def test_ui_watch_providers_shows_not_streaming_when_empty(client: TestClient, monkeypatch):
-    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
-    monkeypatch.setattr(tmdb.httpx, "get", fake_tmdb_get)
-    client.post("/ui/media-items", data={"tmdb_id": 693134})
-
-    monkeypatch.setattr(tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"results": {}}))
-
-    response = client.get("/ui/media-items/1/watch-providers")
-    assert response.status_code == 200
-    assert "Not currently streaming" in response.text
-
-
 def test_wishlist_page_sort_dropdown_reflects_selection(client: TestClient):
     response = client.get("/wishlist?sort=title")
     assert response.status_code == 200

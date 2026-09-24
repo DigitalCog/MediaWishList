@@ -49,8 +49,8 @@ TODO 70: the poster-card (_media_item_card.html) still looks "off" in
 compact grid density (TODO 16) even after the density-scale rework -
 per user (2026-09-17), the deeper issue isn't the scaling math, it's
 that the card leans on a full-width stacked <button> for every action
-(Mark Owned/Owned, Remove, Where to watch?, plus up to 3 more format-
-toggle buttons when owned) - a UI pattern that doesn't have anywhere
+(Mark Owned/Owned, Remove, plus up to 3 more format-toggle buttons when
+owned) - a UI pattern that doesn't have anywhere
 good to go as the card gets smaller, no matter how the numbers are
 tuned. Suggests separating the card into its own more self-contained/
 localized component (clearer internal structure, e.g. a Jinja macro
@@ -471,17 +471,6 @@ def ui_add_media_item(
         wishlist_id=item.id,
     )
     return HTMLResponse(_render_wishlist_oob(session) + item_html)
-
-
-@router.get("/ui/media-items/{item_id}/watch-providers")
-def ui_watch_providers(item_id: int, session: Session = Depends(get_session)):
-    """Lazily loaded on click (see the "Where to watch?" button in
-    _media_items.html) rather than on every wishlist page load - a live
-    TMDB call per movie would violate posters.py's local-first principle
-    (docs/Posters.md)."""
-    providers = services.get_watch_providers(item_id, session)
-    html = templates.get_template("_watch_providers.html").render(providers=providers)
-    return HTMLResponse(html)
 
 
 @router.post("/ui/media-items/{item_id}/owned")
