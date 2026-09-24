@@ -40,6 +40,12 @@ SORT_OPTIONS = {
 }
 
 
+# Secondary sort for ties in any SORT_OPTIONS key - most importantly two
+# quick adds sharing an added_at timestamp - so order is deterministic;
+# the later insert (higher id) counts as newer.
+TIEBREAK_ORDER = MediaItem.id.desc()
+
+
 def list_media_items(session: Session, sort: str = "added_at", hide_owned: bool = False) -> list[MediaItem]:
     """hide_owned filters on owned only, never in_library - the two are
     independent, so an item that's in Plex/Jellyfin but not physically
@@ -48,14 +54,14 @@ def list_media_items(session: Session, sort: str = "added_at", hide_owned: bool 
     query = select(MediaItem)
     if hide_owned:
         query = query.where(~MediaItem.owned)
-    return session.exec(query.order_by(order_by)).all()
+    return session.exec(query.order_by(order_by, TIEBREAK_ORDER)).all()
 
 
 def list_owned_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
     """The Library page's counterpart to list_media_items - every MediaItem
     the user has actually bought (owned=True), not just wishlisted."""
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
-    return session.exec(select(MediaItem).where(MediaItem.owned).order_by(order_by)).all()
+    return session.exec(select(MediaItem).where(MediaItem.owned).order_by(order_by, TIEBREAK_ORDER)).all()
 
 
 def get_media_item(item_id: int, session: Session) -> MediaItem:
