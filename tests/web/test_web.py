@@ -4,6 +4,7 @@ Add/Remove correctly based on wishlist membership, and that adding/removing
 flips the button state via HTMX out-of-band swaps.
 """
 import re
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -1249,6 +1250,115 @@ def test_ui_run_job_now_shows_a_failure_instead_of_a_500(client: TestClient, mon
 def test_ui_run_job_now_404s_for_a_job_that_isnt_configured_and_toggleable(client: TestClient, job_id):
     response = client.post(f"/ui/settings/jobs/{job_id}/run")
     assert response.status_code == 404
+
+
+def _wishlist_oob_part(html: str) -> str:
+    """Just the #wishlist out-of-band swap from a response that may also
+    carry other OOB fragments (e.g. #library)."""
+    start = html.index('<div id="wishlist" hx-swap-oob="innerHTML">')
+    end = html.find('<div id="library"', start)
+    return html[start:end if end != -1 else len(html)]
+
+
+def test_wishlist_page_shows_owned_items_by_default(client: TestClient, session):
+    session.add(MediaItem(title="Owned Movie", tmdb_id=1, owned=True))
+    session.add(MediaItem(title="Wanted Movie", tmdb_id=2))
+    session.commit()
+
+    response = client.get("/wishlist")
+    assert "Owned Movie" in response.text
+    assert "Wanted Movie" in response.text
+
+
+def test_wishlist_page_hide_owned_excludes_owned_items(client: TestClient, session):
+    session.add(MediaItem(title="Owned Movie", tmdb_id=1, owned=True))
+    session.add(MediaItem(title="Wanted Movie", tmdb_id=2))
+    session.commit()
+
+    response = client.get("/wishlist?hide_owned=1")
+    assert "Owned Movie" not in response.text
+    assert "Wanted Movie" in response.text
+
+
+def test_wishlist_page_hide_owned_keeps_in_library_but_unowned_items(client: TestClient, session):
+    """owned and in_library are independent - hiding owned must not also
+    hide something that's only in Plex/Jellyfin."""
+    session.add(MediaItem(title="Streamed Only", tmdb_id=1, in_library=True))
+    session.commit()
+
+    response = client.get("/wishlist?hide_owned=1")
+    assert "Streamed Only" in response.text
+
+
+def test_wishlist_page_hide_owned_combines_with_sort(client: TestClient, session):
+    session.add(MediaItem(title="Zebra", tmdb_id=1))
+    session.add(MediaItem(title="Apple", tmdb_id=2))
+    session.add(MediaItem(title="Mango", tmdb_id=3, owned=True))
+    session.commit()
+
+    response = client.get("/wishlist?sort=title&hide_owned=1", headers={"HX-Request": "true"})
+    assert "Mango" not in response.text
+    assert response.text.index("Apple") < response.text.index("Zebra")
+
+
+def test_wishlist_page_hide_owned_checkbox_reflects_selection(client: TestClient):
+    unchecked = re.search(r'<input[^>]*name="hide_owned"[^>]*>', client.get("/wishlist").text)
+    checked = re.search(r'<input[^>]*name="hide_owned"[^>]*>', client.get("/wishlist?hide_owned=1").text)
+    assert unchecked is not None and "checked" not in unchecked.group(0)
+    assert checked is not None and "checked" in checked.group(0)
+
+
+def test_wishlist_sort_and_hide_owned_controls_submit_together(client: TestClient):
+    """Both controls live in one htmx GET form, so changing either sends
+    both - and the pushed URL keeps both, safe to reload."""
+    response = client.get("/wishlist")
+    form = re.search(r'<form[^>]*hx-get="/wishlist"[^>]*>(?:(?!</form>).)*</form>', response.text, re.S)
+    assert form is not None
+    assert 'hx-push-url="true"' in form.group(0)
+    assert 'name="sort"' in form.group(0)
+    assert 'name="hide_owned"' in form.group(0)
+
+
+def test_mark_owned_wishlist_refresh_respects_hide_owned_from_current_url(client: TestClient, session):
+    item = MediaItem(title="Soon Owned", tmdb_id=1)
+    session.add(item)
+    session.commit()
+
+    response = client.post(
+        f"/ui/media-items/{item.id}/owned",
+        data={"owned": "true"},
+        headers={"HX-Current-URL": "http://testserver/wishlist?hide_owned=1"},
+    )
+    assert "Soon Owned" not in _wishlist_oob_part(response.text)
+
+
+def test_mark_owned_wishlist_refresh_keeps_owned_item_without_filter(client: TestClient, session):
+    item = MediaItem(title="Soon Owned", tmdb_id=1)
+    session.add(item)
+    session.commit()
+
+    response = client.post(
+        f"/ui/media-items/{item.id}/owned",
+        data={"owned": "true"},
+        headers={"HX-Current-URL": "http://testserver/wishlist"},
+    )
+    assert "Soon Owned" in _wishlist_oob_part(response.text)
+
+
+def test_mark_owned_wishlist_refresh_respects_sort_from_current_url(client: TestClient, session):
+    apple = MediaItem(title="Apple", tmdb_id=1, added_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    zebra = MediaItem(title="Zebra", tmdb_id=2, added_at=datetime(2026, 1, 2, tzinfo=timezone.utc))
+    session.add(apple)
+    session.add(zebra)
+    session.commit()
+
+    response = client.post(
+        f"/ui/media-items/{apple.id}/owned",
+        data={"owned": "true"},
+        headers={"HX-Current-URL": "http://testserver/wishlist?sort=title"},
+    )
+    oob = _wishlist_oob_part(response.text)
+    assert oob.index("Apple") < oob.index("Zebra")
 
 
 def test_wishlist_shows_tv_badge_on_tv_items_only(client: TestClient, session):
