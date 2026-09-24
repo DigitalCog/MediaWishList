@@ -1,10 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Settings</h1>
-<section class="settings-section">
-    <h2>Plex</h2>
-    <div id="plex-status" class="server-status" hx-get="/ui/settings/plex-status" hx-trigger="load" hx-swap="outerHTML">Plex: Checking…</div>
-</section>
+{% include "_plex_section.html" %}
 {% include "_settings_form.html" %}
 {% include "_users_section.html" %}
 {% include "_api_key_section.html" %}

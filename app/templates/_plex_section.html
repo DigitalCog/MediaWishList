@@ -1,0 +1,32 @@
+<section id="plex-section" class="settings-section" hx-target="#plex-section" hx-swap="outerHTML">
+    <h2>Plex</h2>
+    <div id="plex-status" class="server-status" hx-get="/ui/settings/plex-status" hx-trigger="load" hx-target="this" hx-swap="outerHTML">Plex: Checking…</div>
+    {% if plex_error %}<p class="auth-error" role="alert">{{ plex_error }}</p>{% endif %}
+    {% if plex_message %}<p class="muted" role="status">{{ plex_message }}</p>{% endif %}
+    <form class="settings-form" hx-post="/ui/settings/plex">
+        <div class="field">
+            <label for="plex_host">Host</label>
+            <input type="text" id="plex_host" name="plex_host" value="{{ plex.host or '' }}" placeholder="192.168.1.10 or plex.local" autocomplete="off"{% if plex.host_locked %} disabled{% endif %}>
+            {% if plex.host_locked %}<p class="muted">Set via the PLEX_HOST environment variable.</p>{% else %}<p class="muted">Host name or IP only. Leave blank to turn the Plex library check off.</p>{% endif %}
+        </div>
+        <div class="field">
+            <label for="plex_port">Port</label>
+            <input type="number" id="plex_port" name="plex_port" value="{{ plex.port }}" min="1" max="65535"{% if plex.port_locked %} disabled{% endif %}>
+            {% if plex.port_locked %}<p class="muted">Set via the PLEX_PORT environment variable.</p>{% endif %}
+        </div>
+        <div class="field">
+            <label for="plex_token">Token</label>
+            {# Never echo the saved token back - just whether one is set. #}
+            <input type="password" id="plex_token" name="plex_token" autocomplete="new-password"
+                   placeholder="{{ 'Saved - leave blank to keep it' if plex.token else 'X-Plex-Token' }}"{% if plex.token_locked %} disabled{% endif %}>
+            {% if plex.token_locked %}
+            <p class="muted">Set via the PLEX_TOKEN environment variable.</p>
+            {% elif plex.token %}
+            <label class="checkbox-label">
+                <input type="checkbox" name="clear_plex_token" value="true"> Remove the saved token
+            </label>
+            {% endif %}
+        </div>
+        <div><button type="submit" class="add-btn">Save Plex settings</button></div>
+    </form>
+</section>

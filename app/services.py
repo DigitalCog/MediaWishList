@@ -2,11 +2,22 @@
 Wishlist business logic shared by the JSON API (app/main.py) and the HTML
 UI (app/web.py), so both talk to the database the same way.
 """
+from dataclasses import dataclass
+
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app import library, posters, scheduler, tmdb
-from app.config import ASSET_DIR, DEFAULT_NAV_ORDER, LOG_LEVEL, SCHEDULER_INTERVAL_MINUTES
+from app.config import (
+    ASSET_DIR,
+    DEFAULT_NAV_ORDER,
+    DEFAULT_PLEX_PORT,
+    LOG_LEVEL,
+    PLEX_HOST,
+    PLEX_PORT,
+    PLEX_TOKEN,
+    SCHEDULER_INTERVAL_MINUTES,
+)
 from app.logging_config import set_log_level
 from app.models import Settings, MediaItem
 from app.schemas import MediaItemCreate
@@ -311,3 +322,98 @@ def update_settings(
     # after them to be the final word on each toggleable job's pause state.
     scheduler.set_disabled_jobs(disabled_jobs)
     return settings
+
+
+@dataclass(frozen=True)
+class PlexConfig:
+    """The effective Plex connection: each field comes from its env var if
+    that's set (and is then locked on the Settings page), else from the
+    Settings row."""
+
+    host: str | None
+    port: int
+    token: str | None
+    host_locked: bool
+    port_locked: bool
+    token_locked: bool
+
+    @property
+    def url(self) -> str | None:
+        return f"http://{self.host}:{self.port}" if self.host else None
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.url and self.token)
+
+
+def get_plex_config(session: Session) -> PlexConfig:
+    """Unlike get_settings' env-backed fields, env values are never copied
+    into the Settings row here - a token set by env var would otherwise end
+    up in every database backup."""
+    settings = get_settings(session)
+    return PlexConfig(
+        host=PLEX_HOST if PLEX_HOST is not None else settings.plex_host,
+        port=int(PLEX_PORT) if PLEX_PORT is not None else settings.plex_port,
+        token=PLEX_TOKEN if PLEX_TOKEN is not None else settings.plex_token,
+        host_locked=PLEX_HOST is not None,
+        port_locked=PLEX_PORT is not None,
+        token_locked=PLEX_TOKEN is not None,
+    )
+
+
+def apply_plex_config(session: Session) -> None:
+    """Points app.library at the effective Plex connection - on startup and
+    after every save, so a change takes effect without a restart."""
+    config = get_plex_config(session)
+    library.configure_plex(config.url, config.token)
+
+
+def _parse_plex_host(host: str) -> str | None:
+    host = host.strip()
+    if not host:
+        return None
+    if "://" in host or "/" in host:
+        raise ValueError("Enter just the Plex server's host name or IP address, without http:// or a path.")
+    if host.count(":") == 1:
+        raise ValueError("Enter the port in the Port field, not in the host.")
+    return host
+
+
+def _parse_plex_port(port: str | int | None) -> int:
+    if port is None or str(port).strip() == "":
+        return DEFAULT_PLEX_PORT
+    try:
+        value = int(str(port).strip())
+    except ValueError:
+        value = 0
+    if not 1 <= value <= 65535:
+        raise ValueError("Port must be a number between 1 and 65535.")
+    return value
+
+
+def update_plex_settings(
+    session: Session, *, host: str | None, port: str | int | None, token: str | None, clear_token: bool = False
+) -> PlexConfig:
+    """Saves the Plex fields that aren't env-locked (locked ones are left
+    alone), then applies the result immediately - including adding or
+    removing the check_plex scheduled job. A blank token keeps the saved
+    one; clear_token removes it. Raises ValueError, with a message fit to
+    show the user, for an invalid host or port."""
+    config = get_plex_config(session)
+    settings = get_settings(session)
+    if not config.host_locked:
+        settings.plex_host = _parse_plex_host(host or "")
+    if not config.port_locked:
+        settings.plex_port = _parse_plex_port(port)
+    if not config.token_locked:
+        if clear_token:
+            settings.plex_token = None
+        elif token and token.strip():
+            settings.plex_token = token.strip()
+    session.add(settings)
+    session.commit()
+    session.refresh(settings)
+
+    apply_plex_config(session)
+    scheduler.sync_check_plex_job(settings.check_plex_cron, settings.disabled_jobs)
+    return get_plex_config(session)

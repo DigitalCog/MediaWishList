@@ -36,7 +36,7 @@ way. Plan, not yet built:
     not on every scheduler cycle or every Settings-page connection check.
     Likely hooks into app.scheduler's check_plex job (or a dedicated
     one-off job) once that flag is unset and check_connection() succeeds.
-    Reconfiguring PLEX_HOST/TOKEN to point at a different server later
+    Reconfiguring the Plex host/token to point at a different server later
     does NOT re-trigger this automatically in v1 - a full resync would be
     a separate, deliberate action (see UX note below), not automatic.
   - Matching/dedup: for each Plex movie's tmdb_id, look up an existing
