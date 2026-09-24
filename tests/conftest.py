@@ -26,10 +26,16 @@ def _no_real_library_clients(monkeypatch):
     reachable - .env commonly holds real PLEX_HOST/PLEX_TOKEN for local
     manual testing (see app/plex.py), and library.get_configured_clients()
     reads them directly, so without this every test that adds a wishlist
-    item would otherwise try to hit that real server. Tests that actually
-    exercise library-check behavior override this themselves via their own
-    monkeypatch.setattr(library, "get_configured_clients", ...)."""
+    item would otherwise try to hit that real server. Also blanks
+    library.PLEX_URL/PLEX_TOKEN directly so library.is_plex_configured()
+    defaults to False too - a separate module-level binding from
+    get_configured_clients() itself, so needs its own patch (same reason
+    live_server below separately blanks web.PLEX_URL/PLEX_TOKEN). Tests
+    that actually exercise library-check behavior override these
+    themselves via their own monkeypatch.setattr(library, ...)."""
     monkeypatch.setattr(library, "get_configured_clients", lambda: [])
+    monkeypatch.setattr(library, "PLEX_URL", None)
+    monkeypatch.setattr(library, "PLEX_TOKEN", None)
 
 
 @pytest.fixture(name="session")

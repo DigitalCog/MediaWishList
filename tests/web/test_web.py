@@ -8,7 +8,7 @@ import re
 import httpx
 from fastapi.testclient import TestClient
 
-from app import plex, posters, scheduler, services, tmdb, web
+from app import library, plex, posters, scheduler, services, tmdb, web
 from app.models import MediaItem
 
 DUNE_PART_TWO = {
@@ -520,15 +520,28 @@ def test_wishlist_page_omits_density_class_for_default_comfy(client: TestClient)
 
 def test_settings_page_shows_scheduled_job_checkboxes(client: TestClient):
     response = client.get("/settings")
-    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
     backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
     maintain_match = re.search(r'<input[^>]*value="maintain_database"[^>]*>', response.text)
     cleanup_match = re.search(r'<input[^>]*value="cleanup_posters"[^>]*>', response.text)
-    assert check_library_match is not None and "checked" in check_library_match.group(0)
     assert backup_match is not None and "checked" in backup_match.group(0)
     assert maintain_match is not None and "checked" in maintain_match.group(0)
     assert cleanup_match is not None and "checked" in cleanup_match.group(0)
     assert 'value="heartbeat"' not in response.text
+
+
+def test_settings_page_omits_check_plex_row_when_plex_not_configured(client: TestClient):
+    """Default test state (Plex not configured, via the autouse
+    _no_real_library_clients fixture) - there's nothing to pause, so the
+    row shouldn't render at all, not just appear unchecked."""
+    response = client.get("/settings")
+    assert 'value="check_plex"' not in response.text
+
+
+def test_settings_page_shows_check_plex_row_when_plex_configured(client: TestClient, monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    response = client.get("/settings")
+    check_plex_match = re.search(r'<input[^>]*value="check_plex"[^>]*>', response.text)
+    assert check_plex_match is not None and "checked" in check_plex_match.group(0)
 
 
 def test_ui_settings_can_disable_a_job(client: TestClient):
@@ -540,23 +553,23 @@ def test_ui_settings_can_disable_a_job(client: TestClient):
                 "log_level": "INFO",
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
-                "enabled_jobs": ["check_library"],
+                "enabled_jobs": ["maintain_database"],
             },
         )
         assert scheduler.scheduler.get_job("backup_database").next_run_time is None
-        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is not None
     finally:
         scheduler.shutdown_scheduler()
 
     backup_match = re.search(r'<input[^>]*value="backup_database"[^>]*>', response.text)
-    check_library_match = re.search(r'<input[^>]*value="check_library"[^>]*>', response.text)
+    maintain_match = re.search(r'<input[^>]*value="maintain_database"[^>]*>', response.text)
     assert "checked" not in backup_match.group(0)
-    assert "checked" in check_library_match.group(0)
+    assert "checked" in maintain_match.group(0)
 
 
 def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client: TestClient):
     """Unchecking every checkbox means the form submits no enabled_jobs
-    key at all, not an empty one - both jobs must end up disabled."""
+    key at all, not an empty one - every always-on job must end up disabled."""
     scheduler.start_scheduler(60)
     try:
         client.post(
@@ -564,22 +577,28 @@ def test_ui_settings_disabling_all_jobs_omits_enabled_jobs_field_entirely(client
             data={"log_level": "INFO", "scheduler_interval_minutes": 60, "asset_dir": "./assets"},
         )
         assert scheduler.scheduler.get_job("backup_database").next_run_time is None
-        assert scheduler.scheduler.get_job("check_library").next_run_time is None
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is None
     finally:
         scheduler.shutdown_scheduler()
 
 
 def test_settings_page_shows_per_job_cron_inputs(client: TestClient):
     response = client.get("/settings")
-    assert 'name="check_library_cron" value="0 3 * * *"' in response.text
     assert 'name="backup_cron" value="0 3 * * *"' in response.text
     assert 'name="maintain_database_cron" value="0 3 * * *"' in response.text
     assert 'name="poster_cleanup_cron" value="0 3 * * *"' in response.text
+    assert 'name="check_plex_cron"' not in response.text
+
+
+def test_settings_page_shows_check_plex_cron_input_when_plex_configured(client: TestClient, monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    response = client.get("/settings")
+    assert 'name="check_plex_cron" value="0 3 * * *"' in response.text
 
 
 def test_settings_page_shows_every_before_heartbeat_only(client: TestClient):
     """heartbeat is the only field left on a fixed-unit interval (minutes) -
-    check_library/backup_database moved to full cron expressions, which
+    check_plex/backup_database/etc. moved to full cron expressions, which
     don't have a single "Every" framing that fits any cron schedule."""
     response = client.get("/settings")
     assert response.text.count("Every") == 1
@@ -603,7 +622,8 @@ def test_settings_page_shows_not_scheduled_when_scheduler_not_running(client: Te
     assert "Not scheduled" in response.text
 
 
-def test_ui_settings_updates_check_library_cron(client: TestClient):
+def test_ui_settings_updates_check_plex_cron(client: TestClient, monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
     scheduler.start_scheduler(60)
     try:
         response = client.post(
@@ -612,17 +632,17 @@ def test_ui_settings_updates_check_library_cron(client: TestClient):
                 "log_level": "INFO",
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
-                "check_library_cron": "30 4 * * *",
-                "enabled_jobs": ["check_library", "backup_database"],
+                "check_plex_cron": "30 4 * * *",
+                "enabled_jobs": ["check_plex", "backup_database"],
             },
         )
-        job = scheduler.scheduler.get_job("check_library")
+        job = scheduler.scheduler.get_job("check_plex")
         assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "4"
         assert str(next(f for f in job.trigger.fields if f.name == "minute")) == "30"
     finally:
         scheduler.shutdown_scheduler()
     assert response.status_code == 200
-    assert 'name="check_library_cron" value="30 4 * * *"' in response.text
+    assert 'name="check_plex_cron" value="30 4 * * *"' in response.text
 
 
 def test_ui_settings_updates_backup_cron(client: TestClient):
@@ -635,7 +655,7 @@ def test_ui_settings_updates_backup_cron(client: TestClient):
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
                 "backup_cron": "0 5 * * *",
-                "enabled_jobs": ["check_library", "backup_database"],
+                "enabled_jobs": ["backup_database"],
             },
         )
         job = scheduler.scheduler.get_job("backup_database")
@@ -646,14 +666,14 @@ def test_ui_settings_updates_backup_cron(client: TestClient):
     assert 'name="backup_cron" value="0 5 * * *"' in response.text
 
 
-def test_ui_settings_rejects_invalid_check_library_cron(client: TestClient):
+def test_ui_settings_rejects_invalid_check_plex_cron(client: TestClient):
     response = client.post(
         "/ui/settings",
         data={
             "log_level": "INFO",
             "scheduler_interval_minutes": 60,
             "asset_dir": "./assets",
-            "check_library_cron": "not a cron expression",
+            "check_plex_cron": "not a cron expression",
         },
     )
     assert response.status_code == 422
@@ -682,7 +702,7 @@ def test_ui_settings_updates_maintain_database_cron(client: TestClient):
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
                 "maintain_database_cron": "0 4 * * *",
-                "enabled_jobs": ["check_library", "backup_database", "maintain_database"],
+                "enabled_jobs": ["backup_database", "maintain_database"],
             },
         )
         job = scheduler.scheduler.get_job("maintain_database")
@@ -716,7 +736,7 @@ def test_ui_settings_updates_poster_cleanup_cron(client: TestClient):
                 "scheduler_interval_minutes": 60,
                 "asset_dir": "./assets",
                 "poster_cleanup_cron": "0 4 * * *",
-                "enabled_jobs": ["check_library", "backup_database", "maintain_database", "cleanup_posters"],
+                "enabled_jobs": ["backup_database", "maintain_database", "cleanup_posters"],
             },
         )
         job = scheduler.scheduler.get_job("cleanup_posters")

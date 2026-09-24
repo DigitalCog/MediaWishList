@@ -282,6 +282,20 @@ def test_update_settings_rejects_heartbeat_as_a_disabled_job(session, tmp_path):
         )
 
 
+def test_update_settings_rejects_check_plex_as_a_disabled_job_when_plex_not_configured(session, tmp_path):
+    """check_plex isn't a recognized toggleable job at all when Plex isn't
+    configured (the default test state) - same enforcement as an
+    unknown job id."""
+    with pytest.raises(Exception):
+        services.update_settings(
+            session,
+            log_level="INFO",
+            scheduler_interval_minutes=60,
+            asset_dir=str(tmp_path),
+            disabled_jobs=["check_plex"],
+        )
+
+
 def test_update_settings_applies_disabled_jobs_to_the_live_scheduler(session, tmp_path):
     services.update_settings(
         session,
@@ -292,37 +306,37 @@ def test_update_settings_applies_disabled_jobs_to_the_live_scheduler(session, tm
     )
 
     assert scheduler.scheduler.get_job("backup_database").next_run_time is None
-    assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+    assert scheduler.scheduler.get_job("maintain_database").next_run_time is not None
 
 
-def test_get_settings_defaults_check_library_cron(session):
-    assert services.get_settings(session).check_library_cron == "0 3 * * *"
+def test_get_settings_defaults_check_plex_cron(session):
+    assert services.get_settings(session).check_plex_cron == "0 3 * * *"
 
 
 def test_get_settings_defaults_backup_cron(session):
     assert services.get_settings(session).backup_cron == "0 3 * * *"
 
 
-def test_update_settings_persists_check_library_cron(session, tmp_path):
+def test_update_settings_persists_check_plex_cron(session, tmp_path):
     services.update_settings(
         session,
         log_level="INFO",
         scheduler_interval_minutes=60,
         asset_dir=str(tmp_path),
-        check_library_cron="30 4 * * *",
+        check_plex_cron="30 4 * * *",
     )
 
-    assert services.get_settings(session).check_library_cron == "30 4 * * *"
+    assert services.get_settings(session).check_plex_cron == "30 4 * * *"
 
 
-def test_update_settings_rejects_invalid_check_library_cron(session, tmp_path):
+def test_update_settings_rejects_invalid_check_plex_cron(session, tmp_path):
     with pytest.raises(Exception):
         services.update_settings(
             session,
             log_level="INFO",
             scheduler_interval_minutes=60,
             asset_dir=str(tmp_path),
-            check_library_cron="not a cron expression",
+            check_plex_cron="not a cron expression",
         )
 
 
@@ -345,18 +359,23 @@ def test_update_settings_rejects_invalid_backup_cron(session, tmp_path):
         )
 
 
-def test_update_settings_applies_check_library_cron_to_the_live_scheduler(session, tmp_path):
+def test_update_settings_with_check_plex_cron_does_not_crash_when_plex_not_configured(session, tmp_path):
+    """scheduler.reschedule_check_plex must be safe to call even though
+    check_plex was never registered (Plex not configured, the default
+    test state) - APScheduler's reschedule_job raises for an unregistered
+    job id, and update_settings always calls it unconditionally on save.
+    The live-scheduler integration when Plex *is* configured is covered
+    at the scheduler.py unit level (test_reschedule_check_plex_changes_cron),
+    which controls the scheduler's start/shutdown lifecycle directly."""
     services.update_settings(
         session,
         log_level="INFO",
         scheduler_interval_minutes=60,
         asset_dir=str(tmp_path),
-        check_library_cron="30 4 * * *",
+        check_plex_cron="30 4 * * *",
     )
 
-    job = scheduler.scheduler.get_job("check_library")
-    assert str(next(f for f in job.trigger.fields if f.name == "hour")) == "4"
-    assert str(next(f for f in job.trigger.fields if f.name == "minute")) == "30"
+    assert services.get_settings(session).check_plex_cron == "30 4 * * *"
 
 
 def test_update_settings_applies_backup_cron_to_the_live_scheduler(session, tmp_path):
