@@ -83,12 +83,6 @@ itself from inside itself, so this is likely "guide the user through the
 manual pull + recreate step" (Docker Compose/Unraid CA update flow)
 rather than a built-in auto-updater - unless a tool like Watchtower is
 adopted instead of building one from scratch.
-TODO 75: pin package versions in requirements.txt/requirements-dev.txt.
-They're unpinned today, so every CI run (and image build) installs
-whatever's newest - sqlmodel 0.0.47 started rejecting naive datetimes on
-timezone-aware fields and broke CI on PR #60 while a local venv on 0.0.42
-still passed. Dependabot (.github/dependabot.yml) is already configured
-for pip, so pinning turns surprise breakage into reviewable update PRs.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
