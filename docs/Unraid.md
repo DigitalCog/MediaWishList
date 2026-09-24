@@ -17,6 +17,11 @@ The template exposes:
   Since posters are a disposable cache rather than data worth protecting
   (see [Posters](Posters.md)), this path can point at any share — it
   doesn't need to live on the appdata share used for `/config`.
+- `PUID` / `PGID` (advanced) — the user/group the app runs as, default
+  `99`/`100` (Unraid's `nobody`/`users`). The container never runs the app
+  as root: on startup it chowns the Config and Posters paths to
+  `PUID:PGID` and then drops to that user, which also fixes up appdata left
+  root-owned by older image versions.
 - `Plex Host` / `Plex Port` / `Plex Token` — optional, enable the Plex
   library check. Host and port are separate fields (rather than one
   combined URL) so each is individually documented in the template UI.
