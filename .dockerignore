@@ -1,0 +1,13 @@
+# Allowlist: exclude everything, then re-include only what the Dockerfile
+# actually COPYs. Keeps .env, config/, data/, assets/, .git and .venv out of
+# the build context, and new top-level files stay out unless added here.
+*
+!app
+!migrations
+!alembic.ini
+!requirements.txt
+
+# Local bytecode (possibly from a different Python version) must never be
+# baked into the image via COPY app.
+**/__pycache__
+**/*.pyc

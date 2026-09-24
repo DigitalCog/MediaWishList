@@ -2,11 +2,6 @@
 # real reason to - standard hardening for a self-hosted app would add a
 # dedicated non-root user (and figure out how that interacts with the
 # /config and /assets volume permissions, e.g. Unraid's PUID/PGID convention).
-#
-# TODO 48: no .dockerignore exists, so the build context includes .git,
-# .venv, data/, etc. Not a security issue (COPY below only pulls in
-# specific paths, never `COPY . .`), just slower builds/larger context
-# than necessary.
 FROM python:3.14-slim
 
 WORKDIR /app
