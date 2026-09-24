@@ -30,6 +30,11 @@ Serves the app at http://localhost:8000 (the Wishlist page, plus Search and
 Settings) and its JSON API (documented at `/docs`), with the SQLite database
 persisted to `./config` and cached poster images to `./assets`.
 
+The container runs the app as a non-root user (`PUID`/`PGID`, default
+`99`/`100`) and chowns `/config` and `/assets` to it on startup. On a Linux
+host, set `PUID`/`PGID` in `.env` to your own `id -u`/`id -g` so those
+folders stay owned by you.
+
 **Docker, without Compose:**
 
 ```
