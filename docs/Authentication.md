@@ -15,19 +15,49 @@ closes for good.
 Every instance has one shared wishlist. Accounts control who can get in;
 they don't have separate lists.
 
+## Users and admins
+
+There are two kinds of account:
+
+| | Regular user | Admin |
+|---|---|---|
+| Wishlist, Library, Search | ✓ | ✓ |
+| Change own password (**Account** page) | ✓ | ✓ |
+| Settings page, scheduled jobs | | ✓ |
+| Add, remove, promote and demote users | | ✓ |
+
+Admins manage accounts in the **Users** section at the bottom of
+Settings. From there they can:
+
+- Add a user, optionally as an admin.
+- Make an existing user an admin, or remove their admin role.
+- Set a new password for any user. That signs the user out
+  everywhere.
+- Delete a user.
+
+There must always be at least one admin, so the last admin can't be
+demoted or deleted. You also can't delete your own account.
+
+Role changes apply on the user's very next page load. They don't need
+to sign out first.
+
 ## Signing in and out
 
 - After you sign in, the session lasts **30 days** from your last
   visit.
-- **Log out** is at the bottom of the sidebar.
+- **Log out** is at the bottom of the sidebar. Your username there links
+  to the **Account** page.
+- Changing your password signs you out on every other device, but keeps
+  you signed in where you made the change.
 - After **5 failed sign-ins within 5 minutes**, that IP address is
   blocked for a few minutes. Behind a reverse proxy, every request looks
   like it comes from the proxy's IP, so all users share that limit.
 
 ## Forgotten password
 
-There's no email-based reset. Set a new password from inside the
-container instead:
+There's no email-based reset. If another admin can sign in, they can
+set a new password for you under **Settings → Users**. Otherwise, set
+one from inside the container:
 
 ```
 docker exec -it <container> python -m app.reset_password <username>
@@ -35,7 +65,8 @@ docker exec -it <container> python -m app.reset_password <username>
 
 You'll be asked for the new password twice. Usernames aren't
 case-sensitive. If the name doesn't match an account, the command lists
-the accounts that exist. You don't need to stop the app first.
+the accounts that exist. You don't need to stop the app first. The
+account is signed out of every existing session.
 
 ## Session secret
 

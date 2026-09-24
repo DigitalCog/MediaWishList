@@ -136,7 +136,7 @@ def test_delete_a_user(client: TestClient, session: Session):
     bob = auth.create_user(session, "bob", "long enough")
     response = client.delete(f"/ui/users/{bob.id}")
     assert response.status_code == 200
-    assert "bob" not in _users_section(response.text)
+    assert "<strong>bob</strong>" not in _users_section(response.text)
     assert auth.find_user(session, "bob") is None
 
 

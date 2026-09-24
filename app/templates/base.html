@@ -108,6 +108,71 @@
 
         .sidebar-user button { align-self: flex-start; }
 
+        .sidebar-user-link {
+            font-weight: 700;
+            color: var(--text);
+            text-decoration: none;
+        }
+
+        .sidebar-user-link:hover,
+        .sidebar-user-link.active { color: var(--accent); }
+
+        .user-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .user-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 1rem;
+            padding: 0.6rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .user-name {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            overflow-wrap: anywhere;
+        }
+
+        .role-badge {
+            padding: 0.1rem 0.5rem;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+
+        .user-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+            margin-left: auto;
+        }
+
+        .user-password-form {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .user-password-form input {
+            width: 10rem;
+            padding: 0.35rem 0.5rem;
+            font-family: inherit;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .add-user-form button { align-self: flex-start; }
+
         /* /login and /setup: no sidebar, just a centered card. */
         .auth-card {
             max-width: 360px;
@@ -549,18 +614,21 @@
 <body{% if grid_density == "compact" %} class="density-compact"{% endif %}>
     <div class="app">
         {% block sidebar %}
+        {% set signed_in = request.state.user if request is defined and request.state.user is defined else None %}
         <nav class="sidebar">
             <div class="brand">🎬 Media Wishlist</div>
             <div id="nav-links">
                 {% for nav_id in nav_order %}
+                {% if nav_id != "settings" or (signed_in and signed_in.is_admin) %}
                 <a class="nav-link{{ ' active' if active == nav_id else '' }}" href="/{{ nav_id }}">{{ nav_labels[nav_id] }}</a>
+                {% endif %}
                 {% endfor %}
             </div>
             <a class="nav-link nav-link-secondary" href="/docs" target="_blank" rel="noopener">API Docs</a>
-            {% if request is defined and request.state.user is defined and request.state.user %}
+            {% if signed_in %}
             <div class="sidebar-user">
                 <span class="muted">Signed in as</span>
-                <strong>{{ request.state.user.username }}</strong>
+                <a class="sidebar-user-link{{ ' active' if active == 'account' else '' }}" href="/account">{{ signed_in.username }}</a>
                 <form method="post" action="/logout">
                     <button type="submit" class="owned-btn">Log out</button>
                 </form>

@@ -51,28 +51,17 @@ TODO 23: manual drag-and-drop priority ordering for the wishlist (sorting
 by title/year/rating/newest-added is done, via app.services.SORT_OPTIONS
 and the Sort dropdown on the Wishlist page) - needs a persisted order
 column plus reordering UI, materially bigger than the dropdown sorts.
-TODO 30: finish built-in multi-user auth - the login itself is done
-(app/auth.py, docs/Authentication.md); what's left are the two remaining
-stacked PRs. Decided with the user (2026-09-24): multiple named accounts,
-all using the same shared list; the first account (created at /setup) is
-an admin, and only admins manage users, the API key and the Settings
-page - everyone else can use Wishlist/Library/Search. The built-in
-password login always stays available, including once Authentik (TODO
-76/77) is configured - a break-glass fallback so an SSO outage can't lock
-anyone out.
-  - User management: admins add/remove/promote/demote users on Settings,
-    never removing or demoting the last admin; any user can change their
-    own password; non-admins can't open Settings. Theme/grid density are
-    instance-wide Settings fields today, so they become admin-only too -
-    per-user preferences would be a separate TODO if wanted. Changing a
-    password should also end that account's other sessions, which today's
-    cookie (user id only) can't do yet.
-  - API key: generated on first run, shown/regenerated on Settings
-    (admin only), sent as X-Api-Key. The JSON API (/media-items*,
-    /tmdb/search - which otherwise spends the instance's TMDB key) and
-    /docs, /redoc + /openapi.json accept either the key or a logged-in
-    session - they are FastAPI's own routes, which the login
-    gate doesn't cover, so they're still reachable logged out until then.
+TODO 30: finish built-in multi-user auth with its last stacked PR, the
+API key - accounts, the admin role and user management are done
+(app/auth.py, docs/Authentication.md). Generated on first run,
+shown/regenerated on Settings (admin only), sent as X-Api-Key. The JSON
+API (/media-items*, /tmdb/search - which otherwise spends the instance's
+TMDB key) and /docs, /redoc + /openapi.json accept either the key or a
+logged-in session - the docs routes are FastAPI's own, which the login
+gate doesn't cover, so they're still reachable logged out until then.
+Built-in password login always stays available, including once Authentik
+(TODO 76/77) is configured - a break-glass fallback so an SSO outage
+can't lock anyone out.
 TODO 76: Authentik sign-in via OIDC (depends on TODO 30). When
 OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET are set, /login shows
 "Sign in with Authentik" above the password form (which stays, per TODO

@@ -99,4 +99,8 @@ class User(SQLModel, table=True):
     # use the password form - e.g. one created by SSO sign-in (TODO 76/77).
     password_hash: str | None = None
     is_admin: bool = False
+    # Stored in the session cookie at login and checked on every request
+    # (app.auth.current_user) - bumping it on a password change ends every
+    # other session for this account.
+    session_version: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

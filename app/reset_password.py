@@ -5,8 +5,8 @@ reset. Inside the container:
 
     docker exec -it <container> python -m app.reset_password <username>
 
-Safe to run while the app is up: it only updates that one account's
-password hash, and the user's existing sessions stay valid.
+Safe to run while the app is up: it only touches that one account, and
+signs it out of every existing session (app.auth.set_password).
 
 Usage: python -m app.reset_password <username>
 """
