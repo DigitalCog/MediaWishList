@@ -66,6 +66,16 @@ desktop mouse only - the native HTML5 Drag and Drop API it's built on
 has no real touch support, so it isn't reorderable from a phone/tablet.
 Revisit with a touch-aware implementation (pointer events, or a small
 library) if that turns out to matter.
+TODO 74: add a "Run now" button per scheduled job on the Settings page
+(next to its checkbox/cron field), triggering an immediate run instead
+of only waiting for its cron schedule - useful for testing a cron
+change, or forcing check_plex/backup_database/maintain_database/
+cleanup_posters to run right now without waiting. Needs a POST route
+that calls the job's function directly (app.scheduler._check_plex etc.,
+not through APScheduler) and some way to show the result in the UI
+(success, or whatever the job itself already logs on failure) since
+running synchronously within a request is different from its normal
+background execution.
 TODO 66: let a wishlist (not-yet-owned) entry also carry a desired
 media_formats selection (e.g. "I specifically want this on Blu-ray"),
 shown as a badge/label on its wishlist card - today the format-toggle
