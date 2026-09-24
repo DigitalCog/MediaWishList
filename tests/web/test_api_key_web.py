@@ -178,3 +178,13 @@ def test_member_cannot_regenerate_the_api_key(member_client: TestClient, session
     old = _key(session)
     assert member_client.post("/ui/settings/api-key").status_code == 403
     assert _key(session) == old
+
+
+def test_api_docs_list_only_the_json_api(client: TestClient):
+    """The HTML pages and /ui/* htmx routes aren't an API anyone should
+    call - they'd only clutter /docs."""
+    paths = set(client.get("/openapi.json").json()["paths"])
+    assert {"/media-items", "/media-items/{item_id}", "/tmdb/search"} <= paths
+    assert not any(path.startswith("/ui/") for path in paths)
+    for page in ("/wishlist", "/library", "/search", "/settings", "/account", "/login", "/setup", "/logout"):
+        assert page not in paths
