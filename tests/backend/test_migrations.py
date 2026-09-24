@@ -41,6 +41,20 @@ def test_migrate_fresh_database_creates_current_schema(tmp_path):
     assert "check_library_cron" not in settings_columns
 
 
+def test_migrate_fresh_database_creates_user_table(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}")
+
+    database.run_migrations(db_engine=engine)
+
+    inspector = inspect(engine)
+    assert "user" in inspector.get_table_names()
+    assert {"id", "username", "password_hash", "is_admin", "created_at"} <= {
+        c["name"] for c in inspector.get_columns("user")
+    }
+    username_indexes = [i for i in inspector.get_indexes("user") if i["column_names"] == ["username"]]
+    assert username_indexes and username_indexes[0]["unique"]
+
+
 def test_migrate_fresh_database_allows_orm_round_trip(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}", connect_args={"check_same_thread": False})
     database.run_migrations(db_engine=engine)

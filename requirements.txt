@@ -7,3 +7,5 @@ jinja2
 python-multipart
 apscheduler
 alembic
+argon2-cffi
+itsdangerous
