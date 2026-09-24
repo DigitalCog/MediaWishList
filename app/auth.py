@@ -6,8 +6,10 @@ session-signing secret. The /setup, /login and /logout pages themselves
 live in app/web.py with the other pages.
 
 Sessions are Starlette's signed-cookie SessionMiddleware (see app.main):
-the cookie only ever holds the logged-in user's id, and every request
-re-loads that user, so deleting an account logs it out everywhere.
+the cookie only holds the logged-in user's id and session_version, and
+every request re-loads that user - so deleting an account logs it out
+everywhere, a password change (which bumps session_version) ends its
+other sessions, and a promotion/demotion applies on the very next request.
 """
 import secrets
 import threading
@@ -94,9 +96,39 @@ def create_user(session: Session, username: str, password: str, *, is_admin: boo
 
 
 def set_password(session: Session, user: User, password: str) -> None:
+    """Also ends every existing session for this account (session_version)
+    - call log_in again afterwards to keep the current one."""
     _validate_password(password)
     user.password_hash = hash_password(password)
+    user.session_version += 1
     session.add(user)
+    session.commit()
+
+
+def change_own_password(session: Session, user: User, current_password: str, new_password: str) -> None:
+    if not verify_password(user.password_hash, current_password):
+        raise ValueError("Current password is incorrect.")
+    set_password(session, user, new_password)
+
+
+def admin_count(session: Session) -> int:
+    return session.exec(select(func.count()).select_from(User).where(User.is_admin)).one()
+
+
+def set_admin(session: Session, user: User, is_admin: bool) -> None:
+    if user.is_admin and not is_admin and admin_count(session) <= 1:
+        raise ValueError("There must always be at least one admin.")
+    user.is_admin = is_admin
+    session.add(user)
+    session.commit()
+
+
+def delete_user(session: Session, user: User, *, acting_user: User) -> None:
+    if user.id == acting_user.id:
+        raise ValueError("You can't delete your own account.")
+    if user.is_admin and admin_count(session) <= 1:
+        raise ValueError("There must always be at least one admin.")
+    session.delete(user)
     session.commit()
 
 
@@ -113,11 +145,17 @@ def authenticate(session: Session, username: str, password: str) -> User | None:
 def log_in(request: Request, user: User) -> None:
     request.session.clear()
     request.session["user_id"] = user.id
+    request.session["session_version"] = user.session_version
 
 
 def current_user(request: Request, session: Session) -> User | None:
+    """None if not logged in, the account is gone, or its password has
+    changed since this session logged in."""
     user_id = request.session.get("user_id")
-    return session.get(User, user_id) if user_id is not None else None
+    user = session.get(User, user_id) if user_id is not None else None
+    if user is None or request.session.get("session_version", 0) != user.session_version:
+        return None
+    return user
 
 
 def safe_next(target: str | None) -> str:
@@ -253,3 +291,11 @@ def auth_redirect_response(request: Request, exc: AuthRedirect) -> Response:
     if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse(exc.target, status_code=303)
     return JSONResponse({"detail": "Not authenticated"}, status_code=401)
+
+
+def require_admin(user: User | None = Depends(require_user)) -> User:
+    """For admin-only actions (Settings, jobs, user management). A 403
+    rather than a redirect - the user is logged in, just not allowed."""
+    if user is None or not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admins only")
+    return user

@@ -15,8 +15,12 @@ from app.models import User
 HTML = {"Accept": "text/html,application/xhtml+xml"}
 
 
-def _make_user(session: Session, username: str = "alice", password: str = "long enough", **kwargs) -> User:
-    return auth.create_user(session, username, password, **kwargs)
+def _make_user(
+    session: Session, username: str = "alice", password: str = "long enough", *, is_admin: bool = True
+) -> User:
+    """An admin by default, like the first account on a real instance - some
+    of these tests reach admin-only pages (e.g. /settings) after logging in."""
+    return auth.create_user(session, username, password, is_admin=is_admin)
 
 
 def _log_in(client: TestClient, username: str = "alice", password: str = "long enough", **extra):

@@ -1,0 +1,45 @@
+<section id="users-section" class="settings-section" hx-target="#users-section" hx-swap="outerHTML">
+    <h2>Users</h2>
+    {% if users_error %}<p class="auth-error" role="alert">{{ users_error }}</p>{% endif %}
+    {% if users_message %}<p class="muted" role="status">{{ users_message }}</p>{% endif %}
+    <ul class="user-list">
+        {% for user in users %}
+        <li class="user-row">
+            <div class="user-name">
+                <strong>{{ user.username }}</strong>
+                {% if user.is_admin %}<span class="role-badge">Admin</span>{% endif %}
+                {% if user.id == current_user.id %}<span class="muted">(you)</span>{% endif %}
+            </div>
+            <div class="user-actions">
+                <button type="button" class="owned-btn"
+                        hx-post="/ui/users/{{ user.id }}/admin"
+                        hx-vals='{"is_admin": "{{ 'false' if user.is_admin else 'true' }}"}'>{{ "Remove admin" if user.is_admin else "Make admin" }}</button>
+                <form class="user-password-form" hx-post="/ui/users/{{ user.id }}/password">
+                    <input type="password" name="password" placeholder="New password" aria-label="New password for {{ user.username }}" autocomplete="new-password" minlength="8" required>
+                    <button type="submit" class="owned-btn">Set password</button>
+                </form>
+                {% if user.id != current_user.id %}
+                <button type="button" class="remove-btn"
+                        hx-delete="/ui/users/{{ user.id }}"
+                        hx-confirm="Delete {{ user.username }}? They'll be signed out and can't sign back in.">Delete</button>
+                {% endif %}
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    <form class="settings-form add-user-form" hx-post="/ui/users">
+        <div class="field">
+            <label for="new_username">Username</label>
+            <input type="text" id="new_username" name="username" autocomplete="off" required>
+        </div>
+        <div class="field">
+            <label for="new_user_password">Password</label>
+            <input type="password" id="new_user_password" name="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <label class="checkbox-label">
+            <input type="checkbox" name="is_admin" value="true"> Admin (can open Settings and manage users)
+        </label>
+        <button type="submit" class="add-btn">Add user</button>
+    </form>
+    <p class="muted">Setting someone's password signs them out everywhere. Forgot the last admin password? Run <code>python -m app.reset_password &lt;username&gt;</code> in the container.</p>
+</section>

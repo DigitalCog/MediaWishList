@@ -48,11 +48,12 @@ poster cache (app.posters.POSTER_DIR), delete all User rows and
 regenerate the session secret - so everyone is signed out and the next
 visit lands on /setup again - and re-apply scheduler state from the
 fresh defaults without a restart. Take an automatic backup first
-(app.scheduler._backup_database) as a safety net. Open questions for
-the user before building: should existing backups in /config/backups
-survive the reset (the safety net says yes; "fresh install" says no),
-and is a partial reset (e.g. wipe the list but keep accounts/settings)
-wanted as well, or only the full one?
+(app.scheduler._backup_database) as a safety net. Decided with the
+user (2026-09-24): existing backups in /config/backups survive the reset;
+wiping them is its own separate action (same admin-only + strong
+confirmation), never part of the reset itself. Partial resets are wanted
+too (e.g. wipe the list but keep accounts/settings) - which pieces get
+their own checkbox or button is still to be designed.
 TODO 62: the format-toggle buttons on an owned card (see
 _media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
 free-text entry - app.models.MediaItem.media_formats itself is still a
@@ -139,11 +140,12 @@ import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app import auth, plex, posters, scheduler, services, tmdb
 from app.config import PLEX_TOKEN, PLEX_URL
 from app.database import get_session
+from app.models import User
 from app.schemas import MediaItemCreate
 
 logger = logging.getLogger(__name__)
@@ -468,15 +470,145 @@ def _settings_context(session: Session) -> dict:
 
 
 @router.get("/settings")
-def settings_page(request: Request, session: Session = Depends(get_session)):
+def settings_page(
+    request: Request, user: User = Depends(auth.require_user), session: Session = Depends(get_session)
+):
+    if not user.is_admin:
+        return templates.TemplateResponse(
+            request=request, name="forbidden.html", context=_base_context(session), status_code=403
+        )
     return templates.TemplateResponse(
         request=request,
         name="settings.html",
-        context={"active": "settings", **_settings_context(session)},
+        context={"active": "settings", **_settings_context(session), **_users_context(session, user)},
     )
 
 
-@router.post("/ui/settings")
+def _users_context(session: Session, current_user: User, error: str | None = None, message: str | None = None):
+    return {
+        "users": session.exec(select(User).order_by(User.username)).all(),
+        "current_user": current_user,
+        "users_error": error,
+        "users_message": message,
+    }
+
+
+def _render_users_section(session: Session, current_user: User, error: str | None = None, message: str | None = None):
+    """The Users section is re-rendered whole after every user action. Always
+    a 200, error or not - htmx doesn't swap 4xx responses, and the error
+    message has to reach the page."""
+    html = templates.get_template("_users_section.html").render(
+        **_users_context(session, current_user, error, message)
+    )
+    return HTMLResponse(html)
+
+
+def _get_user_or_404(session: Session, user_id: int) -> User:
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+@router.post("/ui/users")
+def ui_add_user(
+    username: str = Form(""),
+    password: str = Form(""),
+    is_admin: bool = Form(False),
+    admin: User = Depends(auth.require_admin),
+    session: Session = Depends(get_session),
+):
+    try:
+        created = auth.create_user(session, username, password, is_admin=is_admin)
+    except ValueError as exc:
+        return _render_users_section(session, admin, error=str(exc))
+    return _render_users_section(session, admin, message=f"Added {created.username}.")
+
+
+@router.post("/ui/users/{user_id}/admin")
+def ui_set_user_admin(
+    user_id: int,
+    is_admin: bool = Form(...),
+    admin: User = Depends(auth.require_admin),
+    session: Session = Depends(get_session),
+):
+    target = _get_user_or_404(session, user_id)
+    try:
+        auth.set_admin(session, target, is_admin)
+    except ValueError as exc:
+        return _render_users_section(session, admin, error=str(exc))
+    return _render_users_section(session, admin)
+
+
+@router.post("/ui/users/{user_id}/password")
+def ui_set_user_password(
+    request: Request,
+    user_id: int,
+    password: str = Form(""),
+    admin: User = Depends(auth.require_admin),
+    session: Session = Depends(get_session),
+):
+    """Also signs that user out everywhere (auth.set_password). If an admin
+    resets their own password here, their current session is kept."""
+    target = _get_user_or_404(session, user_id)
+    try:
+        auth.set_password(session, target, password)
+    except ValueError as exc:
+        return _render_users_section(session, admin, error=str(exc))
+    if target.id == admin.id:
+        auth.log_in(request, target)
+    return _render_users_section(session, admin, message=f"Password set for {target.username}.")
+
+
+@router.delete("/ui/users/{user_id}")
+def ui_delete_user(user_id: int, admin: User = Depends(auth.require_admin), session: Session = Depends(get_session)):
+    target = _get_user_or_404(session, user_id)
+    username = target.username
+    try:
+        auth.delete_user(session, target, acting_user=admin)
+    except ValueError as exc:
+        return _render_users_section(session, admin, error=str(exc))
+    return _render_users_section(session, admin, message=f"Deleted {username}.")
+
+
+@router.get("/account")
+def account_page(request: Request, session: Session = Depends(get_session)):
+    return templates.TemplateResponse(
+        request=request, name="account.html", context={"active": "account", **_base_context(session)}
+    )
+
+
+@router.post("/account/password")
+def account_change_password(
+    request: Request,
+    current_password: str = Form(""),
+    new_password: str = Form(""),
+    new_password_confirm: str = Form(""),
+    user: User = Depends(auth.require_user),
+    session: Session = Depends(get_session),
+):
+    """Ends the account's other sessions (auth.set_password) but keeps this
+    one, by logging it back in with the new session_version."""
+    context = {"active": "account", **_base_context(session)}
+    error = None
+    if new_password != new_password_confirm:
+        error = "New passwords don't match."
+    else:
+        try:
+            auth.change_own_password(session, user, current_password, new_password)
+        except ValueError as exc:
+            error = str(exc)
+    if error:
+        return templates.TemplateResponse(
+            request=request, name="account.html", context={**context, "error": error}, status_code=400
+        )
+    auth.log_in(request, user)
+    return templates.TemplateResponse(
+        request=request, name="account.html", context={**context, "message": "Password changed."}
+    )
+
+
+@router.post("/ui/settings", dependencies=[Depends(auth.require_admin)])
 def ui_update_settings(
     log_level: str | None = Form(None),
     scheduler_interval_minutes: int | None = Form(None),
@@ -519,7 +651,7 @@ def ui_update_settings(
     return HTMLResponse(html)
 
 
-@router.get("/ui/settings/plex-status")
+@router.get("/ui/settings/plex-status", dependencies=[Depends(auth.require_admin)])
 def ui_plex_status():
     """Lazily loaded by the Settings page (hx-trigger="load") rather than
     computed while rendering /settings itself, so a slow/unreachable Plex
@@ -534,7 +666,7 @@ def ui_plex_status():
     return HTMLResponse(html)
 
 
-@router.post("/ui/settings/jobs/{job_id}/run")
+@router.post("/ui/settings/jobs/{job_id}/run", dependencies=[Depends(auth.require_admin)])
 def ui_run_job_now(job_id: str):
     """Backs each scheduled job's "Run now" button on the Settings page.
     Runs synchronously within the request so the outcome can be shown
