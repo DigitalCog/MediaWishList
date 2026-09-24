@@ -1,15 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Your Wishlist</h1>
-<div class="sort-control">
+{# One GET form so changing either control sends both, and the pushed URL
+   keeps both - safe to reload. #}
+<form class="sort-control" hx-get="/wishlist" hx-trigger="change" hx-target="#wishlist" hx-swap="innerHTML" hx-push-url="true">
     <label for="sort">Sort by</label>
-    <select id="sort" name="sort" hx-get="/wishlist" hx-target="#wishlist" hx-swap="innerHTML" hx-push-url="true">
+    <select id="sort" name="sort">
         <option value="added_at"{% if sort == "added_at" %} selected{% endif %}>Newest added</option>
         <option value="title"{% if sort == "title" %} selected{% endif %}>Title</option>
         <option value="year"{% if sort == "year" %} selected{% endif %}>Year</option>
         <option value="rating"{% if sort == "rating" %} selected{% endif %}>Rating</option>
     </select>
-</div>
+    <label class="checkbox-label">
+        <input type="checkbox" name="hide_owned" value="1"{% if hide_owned %} checked{% endif %}>
+        Hide owned
+    </label>
+</form>
 <ul id="wishlist" class="poster-grid">
     {% include "_media_items.html" %}
 </ul>

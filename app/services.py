@@ -40,9 +40,15 @@ SORT_OPTIONS = {
 }
 
 
-def list_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
+def list_media_items(session: Session, sort: str = "added_at", hide_owned: bool = False) -> list[MediaItem]:
+    """hide_owned filters on owned only, never in_library - the two are
+    independent, so an item that's in Plex/Jellyfin but not physically
+    owned stays on the list."""
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
-    return session.exec(select(MediaItem).order_by(order_by)).all()
+    query = select(MediaItem)
+    if hide_owned:
+        query = query.where(~MediaItem.owned)
+    return session.exec(query.order_by(order_by)).all()
 
 
 def list_owned_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:

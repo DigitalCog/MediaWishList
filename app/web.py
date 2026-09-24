@@ -102,7 +102,7 @@ with owned=False (services.create_media_item's default) today. Needs:
   - in_library detection (library.check_in_library, already run
     unconditionally inside create_media_item) doesn't need to change -
     owned and in_library already are, and should stay, independent
-    booleans (see TODO 42).
+    booleans.
   - Conceptually the same "create a MediaItem already owned=True" path
     TODO 64's Plex auto-import needs too - worth sharing implementation
     between the two rather than building it twice.
@@ -125,6 +125,7 @@ since /ui/search and /search are currently separate routes.
 """
 import logging
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -239,12 +240,28 @@ def _render_search_item(
     ))
 
 
-def _render_wishlist_oob(session: Session) -> str:
+def _wishlist_view(request: Request) -> tuple[str, bool]:
+    """The (sort, hide_owned) the Wishlist page is currently showing, read
+    from htmx's HX-Current-URL header - an out-of-band refresh triggered
+    from that page (e.g. Mark Owned) must re-render the same view the user
+    is looking at, not the unsorted/unfiltered default. Defaults when the
+    request came from any other page."""
+    current = urlsplit(request.headers.get("HX-Current-URL", ""))
+    if current.path != "/wishlist":
+        return "added_at", False
+    params = parse_qs(current.query)
+    sort = params.get("sort", ["added_at"])[0]
+    hide_owned = params.get("hide_owned", [""])[0].lower() in ("1", "true", "on")
+    return sort, hide_owned
+
+
+def _render_wishlist_oob(session: Session, request: Request) -> str:
     """Renders the wishlist grid as an out-of-band swap. Applied only if
     #wishlist exists on the page the request came from (e.g. the Wishlist
     page itself), and silently skipped otherwise — so Add/Remove buttons
     don't need #wishlist to exist as their primary hx-target."""
-    items = services.list_media_items(session)
+    sort, hide_owned = _wishlist_view(request)
+    items = services.list_media_items(session, sort=sort, hide_owned=hide_owned)
     items_html = templates.get_template("_media_items.html").render(items=items)
     return f'<div id="wishlist" hx-swap-oob="innerHTML">{items_html}</div>'
 
@@ -306,16 +323,24 @@ def get_poster(poster_path: str):
 
 
 @router.get("/wishlist")
-def wishlist_page(request: Request, sort: str = "added_at", session: Session = Depends(get_session)):
-    items = services.list_media_items(session, sort=sort)
+def wishlist_page(
+    request: Request, sort: str = "added_at", hide_owned: bool = False, session: Session = Depends(get_session)
+):
+    items = services.list_media_items(session, sort=sort, hide_owned=hide_owned)
     if request.headers.get("HX-Request") == "true":
-        # The sort dropdown re-requests this same URL via htmx, targeting
-        # #wishlist - just the fragment, not the full page around it.
+        # The sort/Hide owned controls re-request this same URL via htmx,
+        # targeting #wishlist - just the fragment, not the full page around it.
         return HTMLResponse(templates.get_template("_media_items.html").render(items=items))
     return templates.TemplateResponse(
         request=request,
         name="wishlist.html",
-        context={"items": items, "active": "wishlist", "sort": sort, **_base_context(session)},
+        context={
+            "items": items,
+            "active": "wishlist",
+            "sort": sort,
+            "hide_owned": hide_owned,
+            **_base_context(session),
+        },
     )
 
 
@@ -463,6 +488,7 @@ def ui_search(
 
 @router.post("/ui/media-items")
 def ui_add_media_item(
+    request: Request,
     tmdb_id: int = Form(...),
     media_type: Literal["movie", "tv"] = Form("movie"),
     session: Session = Depends(get_session),
@@ -476,13 +502,15 @@ def ui_add_media_item(
         poster_path=item.poster_path,
         wishlist_id=item.id,
     )
-    return HTMLResponse(_render_wishlist_oob(session) + item_html)
+    return HTMLResponse(_render_wishlist_oob(session, request) + item_html)
 
 
 @router.post("/ui/media-items/{item_id}/owned")
-def ui_set_owned(item_id: int, owned: bool = Form(...), session: Session = Depends(get_session)):
+def ui_set_owned(
+    item_id: int, request: Request, owned: bool = Form(...), session: Session = Depends(get_session)
+):
     services.set_owned(item_id, owned, session)
-    return HTMLResponse(_render_wishlist_oob(session) + _render_library_oob(session))
+    return HTMLResponse(_render_wishlist_oob(session, request) + _render_library_oob(session))
 
 
 @router.post("/ui/media-items/{item_id}/media-formats")
@@ -499,7 +527,7 @@ def ui_toggle_media_format(item_id: int, format: str = Form(...), session: Sessi
 
 
 @router.delete("/ui/media-items/{item_id}")
-def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
+def ui_delete_media_item(item_id: int, request: Request, session: Session = Depends(get_session)):
     item = services.get_media_item(item_id, session)
     # Captured before delete: the ORM object is expired once the row is gone.
     tmdb_id, media_type, title, year, poster_path = (
@@ -507,7 +535,7 @@ def ui_delete_media_item(item_id: int, session: Session = Depends(get_session)):
     )
 
     services.delete_media_item(item_id, session)
-    wishlist_oob = _render_wishlist_oob(session)
+    wishlist_oob = _render_wishlist_oob(session, request)
     library_oob = _render_library_oob(session)
 
     if tmdb_id is None:

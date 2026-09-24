@@ -55,12 +55,6 @@ TODO 30: user accounts / auth integration. The wishlist stays a single
 shared list per instance (not per-user data) — auth is a login gate
 controlling who can view/edit that one shared list, not multi-tenancy.
 Auth provider/method still undecided; placeholder until scoped out.
-TODO 42: toggleable wishlist filter to exclude owned entries. A movie can be
-in any of four states independent of each other: wishlisted only, owned
-physically but not in Plex/Jellyfin, in Plex/Jellyfin but no physical copy,
-or both — MediaItem.owned and MediaItem.in_library are separate booleans
-(owned is manually set; in_library is Plex/Jellyfin-detected, TODO 3/38/41)
-so the filter needs its own toggle rather than assuming owned == in_library.
 TODO 72: check for available app updates - compare the running instance's
 version against the latest release (TODO 65's git-tag-driven ghcr.io
 tags/GitHub Releases), surfaced somewhere like a Settings-page indicator
