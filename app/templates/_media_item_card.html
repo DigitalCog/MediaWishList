@@ -24,5 +24,4 @@
     <button class="owned-btn" hx-post="/ui/media-items/{{ item.id }}/owned" hx-vals='{"owned": true}' hx-target="this" hx-swap="none">Mark Owned</button>
     {% endif %}
     <button class="remove-btn" hx-delete="/ui/media-items/{{ item.id }}" hx-target="this" hx-swap="none">Remove</button>
-    <button class="watch-btn" hx-get="/ui/media-items/{{ item.id }}/watch-providers" hx-target="this" hx-swap="outerHTML">Where to watch?</button>
 </li>

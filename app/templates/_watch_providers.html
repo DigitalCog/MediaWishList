@@ -1,6 +1,0 @@
-{% set names = (providers.get('flatrate', []) + providers.get('rent', []) + providers.get('buy', [])) | map(attribute='provider_name') | unique | list %}
-{% if names %}
-<div class="watch-providers">Streaming: {{ names | join(', ') }}</div>
-{% else %}
-<div class="watch-providers muted">Not currently streaming</div>
-{% endif %}

@@ -118,18 +118,6 @@ def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
     return db_item
 
 
-def get_watch_providers(item_id: int, session: Session) -> dict:
-    """On-demand only - never called from a wishlist page load, since it's a
-    live per-item TMDB call and would break posters.py's local-first
-    principle (docs/Posters.md)."""
-    item = get_media_item(item_id, session)
-    if item.tmdb_id is None:
-        return {}
-    if item.media_type == "tv":
-        return tmdb.get_tv_watch_providers(item.tmdb_id)
-    return tmdb.get_watch_providers(item.tmdb_id)
-
-
 def resync_media_item(item_id: int, session: Session) -> MediaItem:
     """Re-fetches a TMDB-linked entry's title/year/poster/overview from TMDB
     via its stored tmdb_id, pulling in any TMDB-side correction."""

@@ -163,54 +163,6 @@ def test_set_media_formats_requires_media_formats_key(client: TestClient, monkey
     assert response.status_code == 422
 
 
-def test_get_watch_providers(client: TestClient, monkeypatch):
-    created = _add_movie(client, monkeypatch, tmdb_id=693134, title="Dune").json()
-
-    monkeypatch.setattr(
-        tmdb.httpx,
-        "get",
-        lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
-    )
-
-    response = client.get(f"/media-items/{created['id']}/watch-providers")
-    assert response.status_code == 200
-    assert response.json() == {"flatrate": [{"provider_name": "Netflix"}]}
-
-
-def test_get_watch_providers_for_tv_item(client: TestClient, monkeypatch):
-    monkeypatch.setattr(tmdb, "TMDB_API_KEY", "test-key")
-    monkeypatch.setattr(
-        tmdb.httpx, "get", lambda *a, **k: FakeResponse(200, {"id": 1396, "name": "Breaking Bad"})
-    )
-    created = client.post("/media-items", json={"tmdb_id": 1396, "media_type": "tv"}).json()
-
-    monkeypatch.setattr(
-        tmdb.httpx,
-        "get",
-        lambda *a, **k: FakeResponse(200, {"results": {"US": {"flatrate": [{"provider_name": "Netflix"}]}}}),
-    )
-
-    response = client.get(f"/media-items/{created['id']}/watch-providers")
-    assert response.status_code == 200
-    assert response.json() == {"flatrate": [{"provider_name": "Netflix"}]}
-
-
-def test_get_watch_providers_item_without_tmdb_id_returns_empty(client: TestClient, session):
-    item = MediaItem(title="No TMDB Link")
-    session.add(item)
-    session.commit()
-    session.refresh(item)
-
-    response = client.get(f"/media-items/{item.id}/watch-providers")
-    assert response.status_code == 200
-    assert response.json() == {}
-
-
-def test_get_watch_providers_not_found(client: TestClient):
-    response = client.get("/media-items/999/watch-providers")
-    assert response.status_code == 404
-
-
 def test_list_media_items_returns_newest_first(client: TestClient, monkeypatch):
     _add_movie(client, monkeypatch, tmdb_id=1, title="First")
     _add_movie(client, monkeypatch, tmdb_id=2, title="Second")

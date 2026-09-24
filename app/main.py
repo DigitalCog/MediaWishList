@@ -148,13 +148,6 @@ def resync_media_item(item_id: int, session: Session = Depends(get_session)):
     return services.resync_media_item(item_id, session)
 
 
-@app.get("/media-items/{item_id}/watch-providers")
-def get_watch_providers(item_id: int, session: Session = Depends(get_session)):
-    """On-demand US-region where-to-watch lookup. Not part of the wishlist
-    listing itself - see app.services.get_watch_providers."""
-    return services.get_watch_providers(item_id, session)
-
-
 @app.patch("/media-items/{item_id}/owned", response_model=MediaItem)
 def set_owned(item_id: int, body: MediaItemOwnedUpdate, session: Session = Depends(get_session)):
     """Manually flags whether a wishlisted movie has been bought, independent
