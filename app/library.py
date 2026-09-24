@@ -43,8 +43,24 @@ def get_configured_clients() -> list[LibraryClient]:
     """Builds the list of LibraryClients from whichever media servers are
     configured (PLEX_URL/PLEX_TOKEN, JELLYFIN_URL/JELLYFIN_API_KEY). Each
     media server is independent - Jellyfin (TODO 41) isn't built yet, so
-    only Plex can ever be configured today."""
+    only Plex can ever be configured today. Used by the immediate on-add
+    check (app.services.create_media_item), which checks every configured
+    server together - app.scheduler's per-server scheduled jobs use
+    is_plex_configured/get_plex_client below instead, since each of those
+    must only ever evaluate its own server."""
     clients: list[LibraryClient] = []
     if PLEX_URL and PLEX_TOKEN:
         clients.append(PlexClient(PLEX_URL, PLEX_TOKEN))
     return clients
+
+
+def is_plex_configured() -> bool:
+    return bool(PLEX_URL and PLEX_TOKEN)
+
+
+def get_plex_client() -> LibraryClient | None:
+    """Just the Plex client, if configured - separate from
+    get_configured_clients() since app.scheduler's check_plex job must
+    only ever evaluate Plex, never another server, once more than one can
+    be configured (TODO 41)."""
+    return PlexClient(PLEX_URL, PLEX_TOKEN) if is_plex_configured() else None

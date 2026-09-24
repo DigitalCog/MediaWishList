@@ -76,12 +76,12 @@ class Settings(SQLModel, table=True):
     # Scheduler job ids the user has paused (app.scheduler.TOGGLEABLE_JOBS)
     # - heartbeat is never in this list, it isn't user-toggleable.
     disabled_jobs: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
-    # check_library/backup_database's own cadence - independent of
+    # check_plex/backup_database's own cadence - independent of
     # scheduler_interval_minutes, which now only drives heartbeat. Full
     # crontab syntax (5 fields: minute hour day month weekday), parsed via
     # apscheduler.triggers.cron.CronTrigger.from_crontab - see
     # app.scheduler.parse_cron. Default "0 3 * * *" = daily at 3am.
-    check_library_cron: str = "0 3 * * *"
+    check_plex_cron: str = "0 3 * * *"
     backup_cron: str = "0 3 * * *"
     maintain_database_cron: str = "0 3 * * *"
     poster_cleanup_cron: str = "0 3 * * *"

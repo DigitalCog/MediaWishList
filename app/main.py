@@ -5,7 +5,7 @@ TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
 list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
 confirmed-in-library per entry). TODO 36 (owned/in_library badges) and
 TODO 38 (Plex client) are both done; TODO 41 (Jellyfin) below is what's
-left. The scheduled library check (app/scheduler.py's check_library job),
+left. The scheduled library check (app/scheduler.py's check_plex job),
 plus the same check run immediately on add (app.services.create_media_item),
 now actually do something once PLEX_HOST/PLEX_PORT/PLEX_TOKEN are set -
 still a no-op only when neither Plex nor Jellyfin is configured.
@@ -15,10 +15,17 @@ implementation to mirror), constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
 matching via each item's ProviderIds.Tmdb. Lower priority — no Jellyfin
 server available yet to verify against; likely mock-only tests until one
 exists. Plugs into the on-add check (app.services.create_media_item)
-automatically, same as Plex - but per user (2026-09-16), does NOT plug
-into the existing shared check_library job the way this note used to
-say: see TODO 69 (app/scheduler.py) for the split into separate
-per-server scheduled tasks this and TODO 41 need to land together.
+automatically, same as Plex. Also needs its own check_jellyfin scheduled
+task in app/scheduler.py, registered/toggleable the same way check_plex
+is (mirroring app.library.is_plex_configured/get_plex_client with
+Jellyfin equivalents) - not a later "split" step, since check_plex
+already only ever evaluates Plex (TODO 69 resolved that half already).
+That's the point at which check_plex/check_jellyfin both need to stop
+unconditionally flipping in_library in either direction: once two
+independent jobs can run against the same item at different times, each
+may only ever *set* in_library=True for items its own server reports
+found - never set it back to False just because its own server doesn't
+have it, since the other server might.
 TODO 52: extend TODO 38/41's Plex/Jellyfin matching to TV series - the
 has_item interface (app/library.py) already carries media_type, so this
 is about the actual client implementations looking in the right library
@@ -52,6 +59,19 @@ physically but not in Plex/Jellyfin, in Plex/Jellyfin but no physical copy,
 or both — MediaItem.owned and MediaItem.in_library are separate booleans
 (owned is manually set; in_library is Plex/Jellyfin-detected, TODO 3/38/41)
 so the filter needs its own toggle rather than assuming owned == in_library.
+TODO 72: check for available app updates - compare the running instance's
+version against the latest release (TODO 65's git-tag-driven ghcr.io
+tags/GitHub Releases), surfaced somewhere like a Settings-page indicator
+(similar in spirit to TODO 59's Plex connection status). Blocked on the
+app knowing its own version at all - no version identifier exists in the
+image/app today; TODO 65's tag-triggered build would need to bake one in
+(e.g. a VERSION file, or an env var set at build time from the git tag).
+TODO 73: apply an available update (found via TODO 72). Scope this
+realistically: a self-hosted container can't safely restart or replace
+itself from inside itself, so this is likely "guide the user through the
+manual pull + recreate step" (Docker Compose/Unraid CA update flow)
+rather than a built-in auto-updater - unless a tool like Watchtower is
+adopted instead of building one from scratch.
 """
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -79,7 +99,7 @@ async def lifespan(app: FastAPI):
     posters.set_asset_dir(settings.asset_dir)
     start_scheduler(
         settings.scheduler_interval_minutes,
-        check_library_cron=settings.check_library_cron,
+        check_plex_cron=settings.check_plex_cron,
         backup_cron=settings.backup_cron,
         maintain_database_cron=settings.maintain_database_cron,
         poster_cleanup_cron=settings.poster_cleanup_cron,

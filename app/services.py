@@ -101,8 +101,8 @@ def create_media_item(item: MediaItemCreate, session: Session) -> MediaItem:
 
     db_item = MediaItem(tmdb_id=details["id"], media_type=item.media_type, **fields)
     # Checked immediately rather than waiting for the next scheduled
-    # check_library run (app/scheduler.py) - otherwise a freshly-added item
-    # sits at in_library=False for up to scheduler_interval_minutes even
+    # check_plex run (app/scheduler.py) - otherwise a freshly-added item
+    # sits at in_library=False until that job's own cron fires even
     # when it's already in a configured Plex/Jellyfin library.
     db_item.in_library = library.check_in_library(
         library.get_configured_clients(),
@@ -234,7 +234,7 @@ def update_settings(
     theme: str = "system",
     grid_density: str = "comfy",
     disabled_jobs: list[str] | None = None,
-    check_library_cron: str = "0 3 * * *",
+    check_plex_cron: str = "0 3 * * *",
     backup_cron: str = "0 3 * * *",
     maintain_database_cron: str = "0 3 * * *",
     poster_cleanup_cron: str = "0 3 * * *",
@@ -268,11 +268,12 @@ def update_settings(
         raise HTTPException(status_code=422, detail=f"theme must be one of {sorted(VALID_THEMES)}")
     if grid_density not in VALID_GRID_DENSITIES:
         raise HTTPException(status_code=422, detail=f"grid_density must be one of {sorted(VALID_GRID_DENSITIES)}")
-    if not set(disabled_jobs) <= set(scheduler.TOGGLEABLE_JOBS):
+    if not set(disabled_jobs) <= set(scheduler.configured_toggleable_jobs()):
         raise HTTPException(
-            status_code=422, detail=f"disabled_jobs may only contain {sorted(scheduler.TOGGLEABLE_JOBS)}"
+            status_code=422,
+            detail=f"disabled_jobs may only contain {sorted(scheduler.configured_toggleable_jobs())}",
         )
-    _validate_cron("check_library_cron", check_library_cron)
+    _validate_cron("check_plex_cron", check_plex_cron)
     _validate_cron("backup_cron", backup_cron)
     _validate_cron("maintain_database_cron", maintain_database_cron)
     _validate_cron("poster_cleanup_cron", poster_cleanup_cron)
@@ -291,7 +292,7 @@ def update_settings(
     settings.theme = theme
     settings.grid_density = grid_density
     settings.disabled_jobs = disabled_jobs
-    settings.check_library_cron = check_library_cron
+    settings.check_plex_cron = check_plex_cron
     settings.backup_cron = backup_cron
     settings.maintain_database_cron = maintain_database_cron
     settings.poster_cleanup_cron = poster_cleanup_cron
@@ -301,7 +302,7 @@ def update_settings(
 
     set_log_level(log_level)
     scheduler.reschedule_heartbeat(scheduler_interval_minutes)
-    scheduler.reschedule_library_check(check_library_cron)
+    scheduler.reschedule_check_plex(check_plex_cron)
     scheduler.reschedule_backup(backup_cron)
     scheduler.reschedule_maintain_database(maintain_database_cron)
     scheduler.reschedule_cleanup_posters(poster_cleanup_cron)

@@ -26,15 +26,29 @@ def test_start_scheduler_registers_heartbeat_job():
         scheduler.shutdown_scheduler()
 
 
-def test_start_scheduler_registers_check_library_job_on_default_cron():
-    """check_library isn't tied to interval_minutes (heartbeat's own field)
-    at all - it defaults to DEFAULT_CRON (daily at 3am) when no cron is given."""
+def test_start_scheduler_registers_check_plex_job_when_plex_configured(monkeypatch):
+    """check_plex isn't tied to interval_minutes (heartbeat's own field) at
+    all - it defaults to DEFAULT_CRON (daily at 3am) when no cron is given.
+    Only registered when Plex is actually configured - the autouse
+    _no_real_library_clients fixture blanks that by default, so this
+    overrides it back to "configured" for this test specifically."""
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
     scheduler.start_scheduler(30)
     try:
-        job = scheduler.scheduler.get_job("check_library")
+        job = scheduler.scheduler.get_job("check_plex")
         assert job is not None
         assert _cron_field(job.trigger, "hour") == "3"
         assert _cron_field(job.trigger, "minute") == "0"
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_does_not_register_check_plex_when_plex_not_configured():
+    """Default test state (Plex not configured, via the autouse fixture) -
+    the job shouldn't exist at all, not just no-op internally."""
+    scheduler.start_scheduler(30)
+    try:
+        assert scheduler.scheduler.get_job("check_plex") is None
     finally:
         scheduler.shutdown_scheduler()
 
@@ -68,27 +82,29 @@ def test_reschedule_heartbeat_changes_interval():
         scheduler.shutdown_scheduler()
 
 
-def test_reschedule_library_check_changes_cron():
+def test_reschedule_check_plex_changes_cron(monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
     scheduler.start_scheduler(30)
     try:
-        scheduler.reschedule_library_check("30 4 * * *")
-        job = scheduler.scheduler.get_job("check_library")
+        scheduler.reschedule_check_plex("30 4 * * *")
+        job = scheduler.scheduler.get_job("check_plex")
         assert _cron_field(job.trigger, "hour") == "4"
         assert _cron_field(job.trigger, "minute") == "30"
     finally:
         scheduler.shutdown_scheduler()
 
 
-def test_start_scheduler_check_library_uses_its_own_cron_when_given():
-    """check_library doesn't share heartbeat's interval at all - passing
-    check_library_cron gives it an independent schedule."""
-    scheduler.start_scheduler(30, check_library_cron="15 2 * * *")
+def test_start_scheduler_check_plex_uses_its_own_cron_when_given(monkeypatch):
+    """check_plex doesn't share heartbeat's interval at all - passing
+    check_plex_cron gives it an independent schedule."""
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    scheduler.start_scheduler(30, check_plex_cron="15 2 * * *")
     try:
         heartbeat = scheduler.scheduler.get_job("heartbeat")
-        check_library = scheduler.scheduler.get_job("check_library")
+        check_plex = scheduler.scheduler.get_job("check_plex")
         assert heartbeat.trigger.interval.total_seconds() == 30 * 60
-        assert _cron_field(check_library.trigger, "hour") == "2"
-        assert _cron_field(check_library.trigger, "minute") == "15"
+        assert _cron_field(check_plex.trigger, "hour") == "2"
+        assert _cron_field(check_plex.trigger, "minute") == "15"
     finally:
         scheduler.shutdown_scheduler()
 
@@ -132,41 +148,89 @@ def test_parse_cron_rejects_an_out_of_range_field():
 def test_get_next_run_time_returns_a_datetime_for_a_running_job():
     scheduler.start_scheduler(30)
     try:
-        next_run = scheduler.get_next_run_time("check_library")
+        next_run = scheduler.get_next_run_time("backup_database")
         assert next_run is not None
     finally:
         scheduler.shutdown_scheduler()
 
 
 def test_get_next_run_time_returns_none_for_a_paused_job():
-    scheduler.start_scheduler(30, disabled_jobs=["check_library"])
+    scheduler.start_scheduler(30, disabled_jobs=["backup_database"])
     try:
-        assert scheduler.get_next_run_time("check_library") is None
+        assert scheduler.get_next_run_time("backup_database") is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_get_next_run_time_returns_none_for_an_unregistered_job():
+    """check_plex isn't registered at all when Plex isn't configured
+    (the default test state) - distinct from a registered-but-paused job,
+    but both should render as "Not scheduled" on the Settings page."""
+    scheduler.start_scheduler(30)
+    try:
+        assert scheduler.get_next_run_time("check_plex") is None
     finally:
         scheduler.shutdown_scheduler()
 
 
 def test_heartbeat_is_not_toggleable():
     """Diagnostic-only - proving the scheduler itself is alive isn't
-    something a user needs to pause, unlike the two jobs with real
-    side effects (Plex checks, backups)."""
+    something a user needs to pause, unlike the jobs with real side
+    effects (Plex checks, backups, maintenance, poster cleanup)."""
     assert "heartbeat" not in scheduler.TOGGLEABLE_JOBS
+
+
+def test_check_plex_is_not_in_the_static_toggleable_jobs_list():
+    """check_plex is conditional on Plex being configured, so it lives in
+    configured_toggleable_jobs() instead of the static TOGGLEABLE_JOBS -
+    the latter is only the always-on jobs."""
+    assert "check_plex" not in scheduler.TOGGLEABLE_JOBS
+
+
+def test_configured_toggleable_jobs_excludes_check_plex_when_not_configured():
+    assert scheduler.configured_toggleable_jobs() == scheduler.TOGGLEABLE_JOBS
+
+
+def test_configured_toggleable_jobs_includes_check_plex_when_configured(monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    assert "check_plex" in scheduler.configured_toggleable_jobs()
 
 
 def test_start_scheduler_defaults_to_no_disabled_jobs():
     scheduler.start_scheduler(30)
     try:
-        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
         assert scheduler.scheduler.get_job("backup_database").next_run_time is not None
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is not None
     finally:
         scheduler.shutdown_scheduler()
 
 
 def test_start_scheduler_applies_initial_disabled_jobs():
-    scheduler.start_scheduler(30, disabled_jobs=["check_library"])
+    scheduler.start_scheduler(30, disabled_jobs=["backup_database"])
     try:
-        assert scheduler.scheduler.get_job("check_library").next_run_time is None
-        assert scheduler.scheduler.get_job("backup_database").next_run_time is not None
+        assert scheduler.scheduler.get_job("backup_database").next_run_time is None
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is not None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_start_scheduler_applies_initial_disabled_jobs_to_check_plex(monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    scheduler.start_scheduler(30, disabled_jobs=["check_plex"])
+    try:
+        assert scheduler.scheduler.get_job("check_plex").next_run_time is None
+    finally:
+        scheduler.shutdown_scheduler()
+
+
+def test_set_disabled_jobs_does_not_crash_when_check_plex_is_not_registered():
+    """set_disabled_jobs must only ever touch jobs actually registered in
+    APScheduler - pause_job/resume_job raise for an unknown job id, and
+    check_plex isn't registered at all when Plex isn't configured (the
+    default test state)."""
+    scheduler.start_scheduler(30)
+    try:
+        scheduler.set_disabled_jobs(["backup_database"])
     finally:
         scheduler.shutdown_scheduler()
 
@@ -176,7 +240,7 @@ def test_set_disabled_jobs_pauses_specified_job():
     try:
         scheduler.set_disabled_jobs(["backup_database"])
         assert scheduler.scheduler.get_job("backup_database").next_run_time is None
-        assert scheduler.scheduler.get_job("check_library").next_run_time is not None
+        assert scheduler.scheduler.get_job("maintain_database").next_run_time is not None
     finally:
         scheduler.shutdown_scheduler()
 
@@ -201,50 +265,50 @@ class FakeLibraryClient:
         return self.has_it
 
 
-def test_check_library_is_noop_with_no_configured_clients(session, monkeypatch):
-    monkeypatch.setattr(library, "get_configured_clients", lambda: [])
+def test_check_plex_is_noop_when_plex_not_configured(session, monkeypatch):
+    monkeypatch.setattr(library, "get_plex_client", lambda: None)
     movie = MediaItem(title="Dune", tmdb_id=1)
     session.add(movie)
     session.commit()
 
-    scheduler._check_library(session=session)
+    scheduler._check_plex(session=session)
 
     session.refresh(movie)
     assert movie.in_library is False
 
 
-def test_check_library_updates_movies_found_in_a_configured_client(session, monkeypatch):
-    monkeypatch.setattr(library, "get_configured_clients", lambda: [FakeLibraryClient(has_it=True)])
+def test_check_plex_updates_movies_found_by_plex(session, monkeypatch):
+    monkeypatch.setattr(library, "get_plex_client", lambda: FakeLibraryClient(has_it=True))
     movie = MediaItem(title="Dune", tmdb_id=1)
     session.add(movie)
     session.commit()
 
-    scheduler._check_library(session=session)
+    scheduler._check_plex(session=session)
 
     session.refresh(movie)
     assert movie.in_library is True
 
 
-def test_check_library_clears_in_library_when_no_longer_found(session, monkeypatch):
-    monkeypatch.setattr(library, "get_configured_clients", lambda: [FakeLibraryClient(has_it=False)])
+def test_check_plex_clears_in_library_when_no_longer_found_by_plex(session, monkeypatch):
+    monkeypatch.setattr(library, "get_plex_client", lambda: FakeLibraryClient(has_it=False))
     movie = MediaItem(title="Dune", tmdb_id=1, in_library=True)
     session.add(movie)
     session.commit()
 
-    scheduler._check_library(session=session)
+    scheduler._check_plex(session=session)
 
     session.refresh(movie)
     assert movie.in_library is False
 
 
-def test_check_library_passes_each_items_media_type_through(session, monkeypatch):
+def test_check_plex_passes_each_items_media_type_through(session, monkeypatch):
     client = FakeLibraryClient(has_it=True)
-    monkeypatch.setattr(library, "get_configured_clients", lambda: [client])
+    monkeypatch.setattr(library, "get_plex_client", lambda: client)
     show = MediaItem(title="Breaking Bad", tmdb_id=1396, media_type="tv")
     session.add(show)
     session.commit()
 
-    scheduler._check_library(session=session)
+    scheduler._check_plex(session=session)
 
     assert client.calls == [{"tmdb_id": 1396, "title": "Breaking Bad", "year": None, "media_type": "tv"}]
 

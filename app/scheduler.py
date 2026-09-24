@@ -1,41 +1,29 @@
 """
 Background scheduler for periodic jobs: a heartbeat proving the scheduler
-runs on schedule inside the container, check_library, which re-checks each
-wishlisted movie against whatever Plex/Jellyfin clients are configured
-(app.library.get_configured_clients) and updates MediaItem.in_library,
-backup_database, a timestamped copy of the SQLite file - cheap insurance
-for a self-hosted single-file database (see docs/Backups.md), and
-maintain_database, a VACUUM + integrity_check pass over that same file
-(see docs/Backups.md), and cleanup_posters, which prunes app.posters.
-POSTER_DIR of anything no longer referenced by a MediaItem (see
-docs/Posters.md). Jobs open their own
+runs on schedule inside the container, check_plex, which re-checks each
+wishlisted movie against Plex (app.library.get_plex_client) and updates
+MediaItem.in_library - only registered/toggleable at all when Plex is
+actually configured (app.library.is_plex_configured), backup_database, a
+timestamped copy of the SQLite file - cheap insurance for a self-hosted
+single-file database (see docs/Backups.md), maintain_database, a VACUUM +
+integrity_check pass over that same file (see docs/Backups.md), and
+cleanup_posters, which prunes app.posters.POSTER_DIR of anything no longer
+referenced by a MediaItem (see docs/Posters.md). Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
 
-TODO 69: split check_library into two independent scheduled tasks,
-check_plex and check_jellyfin (per user, 2026-09-16 - two scheduled
-tasks on the existing BackgroundScheduler, not two separate scheduler
-instances), instead of one job that loops over
-library.get_configured_clients() and checks any() across whichever
-servers are configured. Each task only registers/runs at all if its own
-server is configured (PLEX_URL/TOKEN or JELLYFIN_URL/API_KEY set) -
-never attempts a check for a server the user doesn't have, rather than
-running and silently no-op'ing. Supersedes TODO 41's old "plugs into
-the existing check_library job... no separate wiring needed" (already
-updated) and simplifies TODO 25's per-job enable/disable (already
-updated) - these three should land together, not sequentially, since
-there's no reason to split the job before Jellyfin (TODO 41) actually
-exists to split it for. Needs:
-  - library.check_in_library's current any(...) aggregation can't stay
-    as one atomic check once it's two independent jobs running at
-    (possibly) different times: each task may only ever *set*
-    in_library=True for items its own server reports found - it must
-    never set in_library back to False just because its server doesn't
-    have an item, since the other server might. Today's single job
-    avoids this naturally by checking every configured client together
-    before deciding; splitting needs some other way to preserve "true
-    if any configured server has ever confirmed it" (e.g. each task
-    only flips False->True, never True->False, on its own).
+TODO 41: building the Jellyfin client also means giving it its own
+check_jellyfin scheduled task here, registered/toggleable the same way
+check_plex is (mirroring is_plex_configured/get_plex_client with Jellyfin
+equivalents) - not a later "split" step, since check_plex already only
+ever evaluates Plex. That's also the point at which check_plex and
+check_jellyfin both need to stop unconditionally flipping in_library in
+either direction: once two independent jobs can run against the same
+item at different times, each may only ever *set* in_library=True for
+items its own server reports found - it must never set in_library back
+to False just because its own server doesn't have it, since the other
+server might. check_plex today still flips both directions (safe only
+because it's the sole library-check job, a single source of truth).
 """
 import logging
 import shutil
@@ -57,19 +45,32 @@ logger = logging.getLogger(__name__)
 # reasonable default for a fixed-cadence job the user isn't expected to tune.
 BACKUP_RETENTION = 7
 
-# Job ids a user can pause from the Settings page. heartbeat is
-# deliberately excluded - it's a diagnostic proving the scheduler itself
-# is alive, not something with a user-visible effect worth pausing.
-# Hardcoded, not derived from the scheduler's own job store - remember to
-# add to this list if TODO 69 (splits check_library into
-# check_plex/check_jellyfin) lands.
-TOGGLEABLE_JOBS = ["check_library", "backup_database", "maintain_database", "cleanup_posters"]
+# Job ids always registered/toggleable regardless of Plex/Jellyfin
+# configuration. heartbeat is deliberately excluded - it's a diagnostic
+# proving the scheduler itself is alive, not something with a
+# user-visible effect worth pausing. check_plex (and eventually
+# check_jellyfin, TODO 41) isn't here - see configured_toggleable_jobs().
+TOGGLEABLE_JOBS = ["backup_database", "maintain_database", "cleanup_posters"]
 
 # Every toggleable job runs on a full crontab schedule (per user) rather
 # than a fixed interval - default is daily at 3am.
 DEFAULT_CRON = "0 3 * * *"
 
 scheduler = BackgroundScheduler()
+
+
+def configured_toggleable_jobs() -> list[str]:
+    """TOGGLEABLE_JOBS plus check_plex, if Plex is actually configured - a
+    library-check job for a server that isn't connected doesn't exist,
+    so there's nothing to show/toggle/pause for it. The single source of
+    truth for "which toggleable jobs are currently relevant," used by
+    Settings rendering/validation and by set_disabled_jobs/
+    reschedule_check_plex below, both of which must never touch a job id
+    that was never actually registered in APScheduler."""
+    jobs = list(TOGGLEABLE_JOBS)
+    if library.is_plex_configured():
+        jobs.append("check_plex")
+    return jobs
 
 
 def parse_cron(cron_expr: str) -> CronTrigger:
@@ -83,17 +84,17 @@ def _heartbeat() -> None:
     logger.info("scheduler heartbeat")
 
 
-def _check_library(session: Session | None = None) -> None:
-    clients = library.get_configured_clients()
-    if not clients:
+def _check_plex(session: Session | None = None) -> None:
+    client = library.get_plex_client()
+    if client is None:
         return
 
     owns_session = session is None
     session = session or Session(engine)
     try:
         for movie in services.list_media_items(session):
-            in_library = library.check_in_library(
-                clients, tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year, media_type=movie.media_type
+            in_library = client.has_item(
+                tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year, media_type=movie.media_type
             )
             if in_library != movie.in_library:
                 movie.in_library = in_library
@@ -173,7 +174,7 @@ def _cleanup_posters(session: Session | None = None) -> None:
 
 def start_scheduler(
     interval_minutes: int,
-    check_library_cron: str | None = None,
+    check_plex_cron: str | None = None,
     backup_cron: str | None = None,
     maintain_database_cron: str | None = None,
     poster_cleanup_cron: str | None = None,
@@ -185,12 +186,13 @@ def start_scheduler(
         id="heartbeat",
         replace_existing=True,
     )
-    scheduler.add_job(
-        _check_library,
-        trigger=parse_cron(check_library_cron or DEFAULT_CRON),
-        id="check_library",
-        replace_existing=True,
-    )
+    if library.is_plex_configured():
+        scheduler.add_job(
+            _check_plex,
+            trigger=parse_cron(check_plex_cron or DEFAULT_CRON),
+            id="check_plex",
+            replace_existing=True,
+        )
     scheduler.add_job(
         _backup_database,
         trigger=parse_cron(backup_cron or DEFAULT_CRON),
@@ -216,8 +218,11 @@ def start_scheduler(
 def set_disabled_jobs(disabled_jobs: list[str]) -> None:
     """Pauses/resumes each toggleable job to match disabled_jobs - called on
     startup (the persisted Settings value) and again on every Settings save
-    (TODO 25) so a change takes effect immediately, no restart needed."""
-    for job_id in TOGGLEABLE_JOBS:
+    (TODO 25) so a change takes effect immediately, no restart needed.
+    Iterates configured_toggleable_jobs(), not TOGGLEABLE_JOBS directly -
+    pause_job/resume_job raise for a job id that was never registered
+    (e.g. check_plex when Plex isn't configured)."""
+    for job_id in configured_toggleable_jobs():
         if job_id in disabled_jobs:
             scheduler.pause_job(job_id)
         else:
@@ -228,8 +233,12 @@ def reschedule_heartbeat(interval_minutes: int) -> None:
     scheduler.reschedule_job("heartbeat", trigger=IntervalTrigger(minutes=interval_minutes))
 
 
-def reschedule_library_check(cron_expr: str) -> None:
-    scheduler.reschedule_job("check_library", trigger=parse_cron(cron_expr))
+def reschedule_check_plex(cron_expr: str) -> None:
+    """No-op if check_plex was never registered (Plex not configured) -
+    app.services.update_settings calls this unconditionally on every
+    Settings save, and reschedule_job raises for an unregistered job id."""
+    if scheduler.get_job("check_plex") is not None:
+        scheduler.reschedule_job("check_plex", trigger=parse_cron(cron_expr))
 
 
 def reschedule_backup(cron_expr: str) -> None:
