@@ -38,6 +38,21 @@ that doesn't echo the stored value back in full, rather than the plain
 text inputs the other Settings fields use. Plex-configuration-adjacent to
 the Settings page's connection status indicator, but distinct: this is
 about editing the config, not showing its live status.
+TODO 78: a "Factory reset" action on the Settings page that puts the
+instance back to a fresh install. Admin-only once TODO 30's admin role
+lands, and behind a strong confirmation (e.g. typing the instance name
+or "RESET", not a single click) since it's irreversible from the UI.
+Likely scope: delete every MediaItem, reset the Settings row to its
+defaults (env-locked fields stay env-driven, as always), clear the
+poster cache (app.posters.POSTER_DIR), delete all User rows and
+regenerate the session secret - so everyone is signed out and the next
+visit lands on /setup again - and re-apply scheduler state from the
+fresh defaults without a restart. Take an automatic backup first
+(app.scheduler._backup_database) as a safety net. Open questions for
+the user before building: should existing backups in /config/backups
+survive the reset (the safety net says yes; "fresh install" says no),
+and is a partial reset (e.g. wipe the list but keep accounts/settings)
+wanted as well, or only the full one?
 TODO 62: the format-toggle buttons on an owned card (see
 _media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
 free-text entry - app.models.MediaItem.media_formats itself is still a
