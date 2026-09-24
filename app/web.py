@@ -150,7 +150,8 @@ from app.schemas import MediaItemCreate
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# HTML pages and htmx fragment routes aren't an API - kept out of /docs.
+router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory="app/templates")
 
 NAV_LABELS = {"wishlist": "Wishlist", "library": "Library", "search": "Search", "settings": "Settings"}
