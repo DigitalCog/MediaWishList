@@ -60,12 +60,6 @@ this kind of layout work is easier to iterate on in isolation from the
 rest of the page's CSS. Explicitly not resolved now - current density
 implementation (base.html's --density-scale) stays as-is; this is about
 a future redesign of the card itself, not another density tuning pass.
-TODO 63: the Settings page's sidebar-order drag widget (base.html's
-[data-drag-list] script, _settings_form.html's #nav-order-list) is
-desktop mouse only - the native HTML5 Drag and Drop API it's built on
-has no real touch support, so it isn't reorderable from a phone/tablet.
-Revisit with a touch-aware implementation (pointer events, or a small
-library) if that turns out to matter.
 TODO 66: let a wishlist (not-yet-owned) entry also carry a desired
 media_formats selection (e.g. "I specifically want this on Blu-ray"),
 shown as a badge/label on its wishlist card - today the format-toggle
