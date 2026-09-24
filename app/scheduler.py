@@ -11,19 +11,6 @@ cleanup_posters, which prunes app.posters.POSTER_DIR of anything no longer
 referenced by a MediaItem (see docs/Posters.md). Jobs open their own
 Session(engine) rather than reusing the per-request get_session FastAPI
 dependency, since they run outside any request.
-
-TODO 41: building the Jellyfin client also means giving it its own
-check_jellyfin scheduled task here, registered/toggleable the same way
-check_plex is (mirroring is_plex_configured/get_plex_client with Jellyfin
-equivalents) - not a later "split" step, since check_plex already only
-ever evaluates Plex. That's also the point at which check_plex and
-check_jellyfin both need to stop unconditionally flipping in_library in
-either direction: once two independent jobs can run against the same
-item at different times, each may only ever *set* in_library=True for
-items its own server reports found - it must never set in_library back
-to False just because its own server doesn't have it, since the other
-server might. check_plex today still flips both directions (safe only
-because it's the sole library-check job, a single source of truth).
 """
 import logging
 import shutil
