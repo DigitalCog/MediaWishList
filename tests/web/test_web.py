@@ -6,6 +6,7 @@ flips the button state via HTMX out-of-band swaps.
 import re
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app import library, plex, posters, scheduler, services, tmdb, web
@@ -1197,3 +1198,54 @@ def test_wishlist_page_remove_button_does_not_target_wishlist_directly(client: T
     assert match is not None
     assert 'hx-target="#wishlist"' not in match.group(0)
     assert 'hx-target="this"' in match.group(0)
+
+
+def test_settings_page_shows_run_now_button_per_job(client: TestClient):
+    response = client.get("/settings")
+    for job_id in ("backup_database", "maintain_database", "cleanup_posters"):
+        assert f'hx-post="/ui/settings/jobs/{job_id}/run"' in response.text
+    assert "/ui/settings/jobs/check_plex/run" not in response.text
+
+
+def test_settings_page_shows_check_plex_run_now_button_when_plex_configured(client: TestClient, monkeypatch):
+    monkeypatch.setattr(library, "is_plex_configured", lambda: True)
+    response = client.get("/settings")
+    assert 'hx-post="/ui/settings/jobs/check_plex/run"' in response.text
+
+
+def test_run_now_button_does_not_submit_the_settings_form(client: TestClient):
+    """It sits inside the Settings <form> - a default (submit) button would
+    also save the whole form."""
+    response = client.get("/settings")
+    button = re.search(r'<button[^>]*hx-post="/ui/settings/jobs/backup_database/run"[^>]*>', response.text)
+    assert button is not None and 'type="button"' in button.group(0)
+
+
+def test_ui_run_job_now_runs_the_job(client: TestClient, monkeypatch):
+    calls = []
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", lambda: calls.append("ran"))
+
+    response = client.post("/ui/settings/jobs/backup_database/run")
+
+    assert response.status_code == 200
+    assert calls == ["ran"]
+    assert "Done" in response.text
+
+
+def test_ui_run_job_now_shows_a_failure_instead_of_a_500(client: TestClient, monkeypatch, caplog):
+    def boom():
+        raise RuntimeError("disk full")
+
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", boom)
+
+    response = client.post("/ui/settings/jobs/backup_database/run")
+
+    assert response.status_code == 200
+    assert "Failed" in response.text
+    assert "disk full" in caplog.text
+
+
+@pytest.mark.parametrize("job_id", ["heartbeat", "not_a_job", "check_plex"])
+def test_ui_run_job_now_404s_for_a_job_that_isnt_configured_and_toggleable(client: TestClient, job_id):
+    response = client.post(f"/ui/settings/jobs/{job_id}/run")
+    assert response.status_code == 404
