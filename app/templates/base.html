@@ -413,6 +413,11 @@
             min-width: 11rem;
         }
 
+        .job-run-now:disabled { opacity: 0.6; cursor: wait; }
+        .job-run-result { font-size: 0.78rem; }
+        .job-run-result.ok { color: var(--muted); }
+        .job-run-result.error { color: var(--danger); }
+
         /* Generic media-server connection status pill - Plex today, reused
            as-is (same width/styling) for Jellyfin (TODO 41) once it exists,
            so every server's status box lines up at the same size. */

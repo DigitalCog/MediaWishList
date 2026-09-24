@@ -41,6 +41,12 @@
                             {{ "Not scheduled" if not job_next_run_iso[job_id] else job_next_run_iso[job_id] }}
                         </time>
                     </span>
+                    <button type="button" class="owned-btn job-run-now"
+                            hx-post="/ui/settings/jobs/{{ job_id }}/run"
+                            hx-target="#job-run-result-{{ job_id }}"
+                            hx-params="none"
+                            hx-disabled-elt="this">Run now</button>
+                    <span id="job-run-result-{{ job_id }}" aria-live="polite"></span>
                 </div>
             </div>
             {% endfor %}

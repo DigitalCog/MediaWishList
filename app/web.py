@@ -66,16 +66,6 @@ desktop mouse only - the native HTML5 Drag and Drop API it's built on
 has no real touch support, so it isn't reorderable from a phone/tablet.
 Revisit with a touch-aware implementation (pointer events, or a small
 library) if that turns out to matter.
-TODO 74: add a "Run now" button per scheduled job on the Settings page
-(next to its checkbox/cron field), triggering an immediate run instead
-of only waiting for its cron schedule - useful for testing a cron
-change, or forcing check_plex/backup_database/maintain_database/
-cleanup_posters to run right now without waiting. Needs a POST route
-that calls the job's function directly (app.scheduler._check_plex etc.,
-not through APScheduler) and some way to show the result in the UI
-(success, or whatever the job itself already logs on failure) since
-running synchronously within a request is different from its normal
-background execution.
 TODO 66: let a wishlist (not-yet-owned) entry also carry a desired
 media_formats selection (e.g. "I specifically want this on Blu-ray"),
 shown as a badge/label on its wishlist card - today the format-toggle
@@ -139,6 +129,7 @@ fragment or the full page from one route), the way wishlist_page already
 does - only then can hx-push-url="true" push a URL that's safe to reload,
 since /ui/search and /search are currently separate routes.
 """
+import logging
 from typing import Literal
 
 import httpx
@@ -151,6 +142,8 @@ from app import plex, posters, scheduler, services, tmdb
 from app.config import PLEX_TOKEN, PLEX_URL
 from app.database import get_session
 from app.schemas import MediaItemCreate
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -435,6 +428,25 @@ def ui_plex_status():
     else:
         status = "error"
     html = templates.get_template("_plex_status.html").render(status=status)
+    return HTMLResponse(html)
+
+
+@router.post("/ui/settings/jobs/{job_id}/run")
+def ui_run_job_now(job_id: str):
+    """Backs each scheduled job's "Run now" button on the Settings page.
+    Runs synchronously within the request so the outcome can be shown
+    inline next to the button; a failure is logged and rendered as an
+    error rather than a 500, the same way a failed scheduled run only
+    ever gets logged."""
+    if job_id not in scheduler.configured_toggleable_jobs():
+        raise HTTPException(status_code=404, detail=f"Unknown job: {job_id}")
+    try:
+        scheduler.run_job_now(job_id)
+        ok = True
+    except Exception:
+        logger.exception("Run now failed for job %s", job_id)
+        ok = False
+    html = templates.get_template("_job_run_result.html").render(ok=ok)
     return HTMLResponse(html)
 
 
