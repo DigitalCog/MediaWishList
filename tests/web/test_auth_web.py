@@ -305,3 +305,20 @@ def test_cross_origin_check_falls_back_to_referer(anon_client: TestClient, sessi
         "/ui/settings/jobs/backup_database/run", headers={"Referer": "http://evil.example/page"}
     )
     assert response.status_code == 403
+
+
+def test_same_origin_allowed_via_x_forwarded_host(anon_client: TestClient, session: Session, monkeypatch):
+    """A reverse proxy that rewrites Host (e.g. Traefik/NPM in front of the
+    container) means the request's Host header is internal, not the public
+    name the browser's Origin actually names - X-Forwarded-Host covers that
+    case instead of every proxied instance failing this check."""
+    from app import scheduler
+
+    monkeypatch.setitem(scheduler.JOB_FUNCTIONS, "backup_database", lambda: None)
+    _make_user(session)
+    _log_in(anon_client)
+    response = anon_client.post(
+        "/ui/settings/jobs/backup_database/run",
+        headers={"Origin": "https://wishlist.example.com", "X-Forwarded-Host": "wishlist.example.com"},
+    )
+    assert response.status_code == 200

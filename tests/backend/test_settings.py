@@ -6,6 +6,7 @@ DB on every load; an unset env var leaves the DB/UI value authoritative.
 import logging
 
 import pytest
+from fastapi import HTTPException
 
 from app import posters, scheduler, services
 
@@ -129,6 +130,24 @@ def test_update_settings_rejects_non_positive_interval(session, tmp_path):
 def test_update_settings_rejects_empty_asset_dir(session):
     with pytest.raises(Exception):
         services.update_settings(session, log_level="INFO", scheduler_interval_minutes=60, asset_dir="  ")
+
+
+def test_update_settings_rejects_asset_dir_posters_cannot_use(session, tmp_path, monkeypatch):
+    """update_settings wraps posters.set_asset_dir in try/except OSError,
+    turning a failure to use the new path (permission denied, path is a
+    file not a directory, etc.) into a 422 instead of an unhandled 500 -
+    checked precisely (not just pytest.raises(Exception)) since OSError
+    itself would also satisfy that weaker assertion even without the
+    try/except actually converting it."""
+
+    def raise_os_error(path):
+        raise OSError("Permission denied")
+
+    monkeypatch.setattr(posters, "set_asset_dir", raise_os_error)
+
+    with pytest.raises(HTTPException) as exc_info:
+        services.update_settings(session, log_level="INFO", scheduler_interval_minutes=60, asset_dir=str(tmp_path))
+    assert exc_info.value.status_code == 422
 
 
 def test_update_settings_rejects_change_to_env_locked_field(session, monkeypatch, tmp_path):

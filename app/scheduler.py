@@ -79,13 +79,13 @@ def _check_plex(session: Session | None = None) -> None:
     owns_session = session is None
     session = session or Session(engine)
     try:
-        for movie in services.list_media_items(session):
+        for item in services.list_media_items(session):
             in_library = client.has_item(
-                tmdb_id=movie.tmdb_id, title=movie.title, year=movie.year, media_type=movie.media_type
+                tmdb_id=item.tmdb_id, title=item.title, year=item.year, media_type=item.media_type
             )
-            if in_library != movie.in_library:
-                movie.in_library = in_library
-                session.add(movie)
+            if in_library != item.in_library:
+                item.in_library = in_library
+                session.add(item)
         session.commit()
     finally:
         if owns_session:
