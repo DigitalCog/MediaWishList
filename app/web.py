@@ -34,6 +34,19 @@ wiping them is its own separate action (same admin-only + strong
 confirmation), never part of the reset itself. Partial resets are wanted
 too (e.g. wipe the list but keep accounts/settings) - which pieces get
 their own checkbox or button is still to be designed.
+TODO 79: show more detail per scheduled job on the Settings page.
+Today each job's row (_settings_form.html's {% for job_id in
+toggleable_jobs %} loop) only shows a checkbox, its cron field, and the
+next scheduled run time (job_next_run_iso) - nothing about what actually
+happened last time. A scheduled run's failure is only ever logged
+(app/scheduler.py's various logger.error calls), never surfaced in the
+UI; the "Run now" button's result (_job_run_result.html's "Done"/"Failed
+- see logs") is shown once, right after clicking, then gone on the next
+page load. Needs a persisted last-run record per job (e.g. a small table
+or a JSON column keyed by job_id: timestamp + success/failure + a short
+message) that both the real scheduled run and "Run now" write to, so a
+normal Settings-page load shows each job's last outcome alongside its
+next-run time, not just immediately after a manual click.
 TODO 62: the format-toggle buttons on an owned card (see
 _media_item_card.html) are a fixed set (Blu-ray/DVD/Digital), not true
 free-text entry - app.models.MediaItem.media_formats itself is still a
