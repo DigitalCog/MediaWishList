@@ -57,22 +57,24 @@ SORT_OPTIONS = {
 TIEBREAK_ORDER = MediaItem.id.desc()
 
 
+def _resolve_sort(sort: str):
+    return SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
+
+
 def list_media_items(session: Session, sort: str = "added_at", hide_owned: bool = False) -> list[MediaItem]:
     """hide_owned filters on owned only, never in_library - the two are
     independent, so an item that's in Plex/Jellyfin but not physically
     owned stays on the list."""
-    order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
     query = select(MediaItem)
     if hide_owned:
         query = query.where(~MediaItem.owned)
-    return session.exec(query.order_by(order_by, TIEBREAK_ORDER)).all()
+    return session.exec(query.order_by(_resolve_sort(sort), TIEBREAK_ORDER)).all()
 
 
 def list_owned_media_items(session: Session, sort: str = "added_at") -> list[MediaItem]:
     """The Library page's counterpart to list_media_items - every MediaItem
     the user has actually bought (owned=True), not just wishlisted."""
-    order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["added_at"])
-    return session.exec(select(MediaItem).where(MediaItem.owned).order_by(order_by, TIEBREAK_ORDER)).all()
+    return session.exec(select(MediaItem).where(MediaItem.owned).order_by(_resolve_sort(sort), TIEBREAK_ORDER)).all()
 
 
 def get_media_item(item_id: int, session: Session) -> MediaItem:
@@ -82,12 +84,18 @@ def get_media_item(item_id: int, session: Session) -> MediaItem:
     return item
 
 
+def year_from_date(date: str | None) -> int | None:
+    """The 4-digit year out of a TMDB date string ("YYYY-MM-DD"), or None
+    for a missing/empty one - shared by movie/TV field mapping below and
+    app.web's search-result normalization."""
+    return int(date[:4]) if date else None
+
+
 def _movie_fields_from_tmdb(details: dict) -> dict:
     """Maps a raw TMDB movie details response onto MediaItem's fields."""
-    release_date = details.get("release_date") or ""
     return {
         "title": details["title"],
-        "year": int(release_date[:4]) if release_date else None,
+        "year": year_from_date(details.get("release_date")),
         "poster_path": details.get("poster_path"),
         "overview": details.get("overview"),
         "vote_average": details.get("vote_average"),
@@ -99,10 +107,9 @@ def _tv_fields_from_tmdb(details: dict) -> dict:
     objects use "name"/"first_air_date" instead of a movie's
     "title"/"release_date" - everything else lines up with
     _movie_fields_from_tmdb."""
-    first_air_date = details.get("first_air_date") or ""
     return {
         "title": details["name"],
-        "year": int(first_air_date[:4]) if first_air_date else None,
+        "year": year_from_date(details.get("first_air_date")),
         "poster_path": details.get("poster_path"),
         "overview": details.get("overview"),
         "vote_average": details.get("vote_average"),

@@ -1,15 +1,6 @@
 """
 Media Wishlist - main FastAPI application entry point.
 
-TODO 3: Plex/Jellyfin integration — the app's core goal (a working shopping
-list for buying blu-rays, distinguishing wishlisted / owned-not-in-library /
-confirmed-in-library per entry). TODO 36 (owned/in_library badges) and
-TODO 38 (Plex client) are both done; TODO 41 (Jellyfin) below is what's
-left. The scheduled library check (app/scheduler.py's check_plex job),
-plus the same check run immediately on add (app.services.create_media_item),
-now actually do something once Plex is configured (Settings page, or
-the PLEX_HOST/PLEX_PORT/PLEX_TOKEN env vars) -
-still a no-op only when neither Plex nor Jellyfin is configured.
 TODO 41: Jellyfin client implementing the same app.library.LibraryClient
 interface as the Plex client (TODO 38, done - app/plex.py is the reference
 implementation to mirror), constructed from JELLYFIN_URL/JELLYFIN_API_KEY,
