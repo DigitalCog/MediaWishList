@@ -203,14 +203,14 @@ def _normalize_search_result(result: dict) -> dict:
     media_type = result.get("media_type", "movie")
     if media_type == "tv":
         title = result.get("name")
-        date = result.get("first_air_date") or ""
+        date = result.get("first_air_date")
     else:
         title = result.get("title")
-        date = result.get("release_date") or ""
+        date = result.get("release_date")
     return {
         "id": result["id"],
         "title": title,
-        "year": int(date[:4]) if date else None,
+        "year": services.year_from_date(date),
         "media_type": media_type,
         "poster_path": result.get("poster_path"),
     }
