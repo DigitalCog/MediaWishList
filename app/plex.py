@@ -18,16 +18,10 @@ calling has_item per item. Maybe/nice-to-have, not the priority: a
 Plex webhook or other push-based API as a supplementary trigger to refresh
 sooner than the next scheduled interval - still local-first, Plex's API
 as a fallback/accelerant rather than the thing every add depends on.
-TODO 58: only the modern Guid array ("tmdb://<id>") is read for TMDB
-matching; Plex's legacy metadata agent (pre-"New Plex Movie Agent") only
-populated a differently-formatted singular guid field instead. Per user
-(2026-09-11): legacy agents aren't really in use anymore, so this may not
-be a real-world concern - flagged here rather than fixed, revisit if it
-ever actually comes up rather than treating it as a real gap to close.
 TODO 64: auto-import a Plex server's existing movie library into the app
 the first time a configured Plex connection succeeds, instead of only
 ever checking already-wishlisted titles against it (today's has_item
-direction) - part of the TODO 3 umbrella. Core rule (per user,
+direction). Core rule (per user,
 2026-09-16): every movie Plex reports is considered owned - Plex having
 it *is* the ownership signal, not a hint to go double check some other
 way. Plan, not yet built:
@@ -53,16 +47,16 @@ way. Plan, not yet built:
     (tmdb_id, title, year) list, which today's index throws away. Needs
     either a new method (e.g. list_library_movies()) or a refactor of
     _build_movie_index to preserve per-item structure.
-  - Items with no TMDB guid at all (TODO 58's legacy-agent gap) can't be
-    matched to a tmdb_id - v1 should skip and log them, not silently drop
-    them without a trace; fuzzy title/year-only matching against TMDB
-    search is unreliable enough not to be worth it here.
+  - Items with no TMDB guid at all can't be matched to a tmdb_id - v1
+    should skip and log them, not silently drop them without a trace;
+    fuzzy title/year-only matching against TMDB search is unreliable
+    enough not to be worth it here.
   - Scale/rate limits: a real library can be hundreds of movies, meaning
     hundreds of tmdb.get_movie calls in one batch - must run as a
     background/scheduler job (never inline in a request), needs pacing
     against TMDB's rate limit, and needs per-item error handling so one
-    bad TMDB lookup doesn't abort the whole import (same graceful-
-    degradation approach as the TODO 61 fix).
+    bad TMDB lookup doesn't abort the whole import (same log-and-continue
+    approach _build_movie_index already uses for a failed Plex scan).
   - Movie-only for v1, matching has_item's current scope - TV import is
     blocked on TODO 52 (Plex/Jellyfin TV matching isn't implemented yet).
   - Overlaps TODO 57's local-first snapshot direction - if 57 lands
@@ -163,7 +157,7 @@ class PlexClient:
 
     def check_connection(self) -> bool:
         """Cheap reachability + token-validity check for the Settings page's
-        Plex status indicator (TODO 59) - a single /library/sections call,
+        Plex status indicator - a single /library/sections call,
         not a full library scan like has_item/_build_movie_index. An
         invalid X-Plex-Token 401s, so this also confirms the token, not just
         that the host is up."""

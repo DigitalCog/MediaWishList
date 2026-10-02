@@ -30,8 +30,8 @@ class LibraryClient(Protocol):
     def check_connection(self) -> bool:
         """True if this server is reachable and the configured credentials
         are valid - a cheap check distinct from has_item, for surfacing
-        connection status (e.g. the Settings page, TODO 59) without paying
-        for a full library scan."""
+        connection status (e.g. the Settings page's Plex status indicator)
+        without paying for a full library scan."""
         ...
 
 
