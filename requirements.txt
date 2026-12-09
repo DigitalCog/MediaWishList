@@ -1,10 +1,10 @@
 # Direct dependencies, pinned exactly so CI and image builds are
 # repeatable - Dependabot (.github/dependabot.yml) opens a PR per bump.
 fastapi==0.143.1
-uvicorn[standard]==0.53.0
-sqlmodel==0.0.47
+sqlmodel==0.0.48
+uvicorn[standard]==0.54.0
 httpx==0.28.1
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 jinja2==3.1.6
 python-multipart==0.0.32
 apscheduler==3.11.3
